@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><title>NeuroQuest</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#0f1420;color:#eef2fb;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+.card{width:100%;max-width:420px;background:#182033;border:1px solid #2b3956;border-radius:18px;padding:22px 20px}
+h1{margin:6px 0 2px;font-size:24px;text-align:center}.sub{color:#9aa7c2;font-size:14px;text-align:center;margin-bottom:14px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1}
+button{font:inherit;cursor:pointer;border-radius:12px;min-height:44px;padding:8px 14px;border:1px solid #2b3956;background:#1f2a42;color:#eef2fb}
+button.on,button.pri{background:#f0647a;border-color:#f0647a;color:#0c111c;font-weight:700}
+input{width:100%;font:inherit;min-height:44px;border-radius:12px;border:1px solid #2b3956;background:#0f1420;color:#eef2fb;padding:0 12px;margin:5px 0}
+label{font-size:13px;color:#9aa7c2}.err{color:#ff6b6b;font-size:14px;min-height:20px;margin-top:6px}.ok{color:#2fc48d;font-size:14px}
+.sep{display:flex;align-items:center;gap:8px;color:#9aa7c2;font-size:13px;margin:12px 0}.sep:before,.sep:after{content:"";flex:1;height:1px;background:#2b3956}
+.lnk{background:none;border:0;color:#6db3ff;min-height:0;padding:4px;font-size:14px}
+.bar{height:10px;border-radius:6px;background:#0f1420;border:1px solid #2b3956;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:#f0647a;transition:width .2s}
+.foot{margin-top:18px;color:#6c7895;font-size:13px}
+</style></head><body>
+<div class="card" id="box">
+ <svg viewBox="-1.2 -1.2 2.4 2.4" width="64" height="64" style="display:block;margin:0 auto" aria-hidden="true"><circle r="1.12" fill="#fff"/><path d="M-0.735,-0.42A0.9,0.9 0 1 0 0.735,-0.42L0.577,-0.42A0.68,0.68 0 1 1 -0.577,-0.42Z" fill="#0b3a8c"/><path d="M0,-1.05C0.12,-0.7 0.38,-0.3 0.36,0.12A0.36,0.36 0 1 1 -0.36,0.12C-0.38,-0.3 -0.12,-0.7 0,-1.05Z" fill="#b5121f"/></svg>
+ <h1>NeuroQuest</h1><div class="sub" id="msg">Chargement…</div><div id="ui"></div>
+</div>
+<div class="foot" dir="rtl" lang="ar">التعبئة التربوية - الجامعة اليسوعية</div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+// ====== À REMPLIR : colle ici le bloc firebaseConfig de ta console Firebase ======
+const FB_CONFIG = {apiKey:"AIzaSyBDXaEiw1zopElBNfq6ihHpwWVVRVjIeaQ",authDomain:"neuroquest-4f66f.firebaseapp.com",projectId:"neuroquest-4f66f",storageBucket:"neuroquest-4f66f.firebasestorage.app",messagingSenderId:"438603243977",appId:"1:438603243977:web:ebd60499d80b738781c818"};
+// Texte affiché aux personnes sans abonnement (comment obtenir un code) :
+const CONTACT = "Contacte l'administrateur de NeuroQuest pour recevoir ton code d'accès.";
+const ADMIN_EMAIL = "mawassihassan202003@gmail.com";
+// ===============================================================================
+(function(){
+const $=s=>document.querySelector(s),ui=()=>$("#ui"),msg=t=>{const m=$("#msg");if(m)m.innerHTML=t};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const APPK=/^(neuroquest_|nq_)/;
+if(!window.firebase||!FB_CONFIG.apiKey){msg("⚠️ Configuration Firebase manquante ou Internet indisponible au premier lancement.");return}
+firebase.initializeApp(FB_CONFIG);const auth=firebase.auth(),db=firebase.firestore();
+const FR={"auth/invalid-email":"Adresse e-mail invalide.","auth/user-not-found":"Aucun compte avec cet e-mail.","auth/wrong-password":"Mot de passe incorrect.","auth/invalid-credential":"E-mail ou mot de passe incorrect.","auth/email-already-in-use":"Un compte existe déjà avec cet e-mail : connecte-toi.","auth/weak-password":"Mot de passe trop court (6 caractères minimum).","auth/too-many-requests":"Trop d'essais. Réessaie dans quelques minutes.","auth/network-request-failed":"Pas de connexion Internet.","auth/popup-closed-by-user":"Fenêtre Google fermée.","auth/unauthorized-domain":"Ce site n'est pas autorisé dans Firebase (Authorized domains)."};
+const ferr=e=>FR[e&&e.code]||("Erreur : "+(e&&e.message||e));
+let mode="in";
+function loginUI(err){msg("Connecte-toi pour étudier");
+ ui().innerHTML=`<div class="tabs"><button class="${mode==="in"?"on":""}" id="tin">Se connecter</button><button class="${mode==="up"?"on":""}" id="tup">Créer un compte</button></div>
+ <label for="em">E-mail</label><input id="em" type="email" autocomplete="email" inputmode="email">
+ <label for="pw">Mot de passe</label><input id="pw" type="password" autocomplete="${mode==="up"?"new-password":"current-password"}">
+ ${mode==="up"?`<label for="pw2">Confirme le mot de passe</label><input id="pw2" type="password" autocomplete="new-password">`:""}
+ <button class="pri" id="go" style="width:100%;margin-top:10px">${mode==="up"?"Créer mon compte":"Se connecter"}</button>
+ <div class="err" id="er">${esc(err||"")}</div>
+ ${mode==="in"?`<button class="lnk" id="fg">Mot de passe oublié ?</button>`:""}
+ <div class="sep">ou</div><button id="gg" style="width:100%">Continuer avec Google</button>`;
+ $("#tin").onclick=()=>{mode="in";loginUI()};$("#tup").onclick=()=>{mode="up";loginUI()};
+ const go=async()=>{const e=$("#em").value.trim(),p=$("#pw").value;$("#er").textContent="";
+  if(mode==="up"&&p!==$("#pw2").value){$("#er").textContent="Les deux mots de passe ne sont pas identiques.";return}
+  $("#go").disabled=true;try{mode==="up"?await auth.createUserWithEmailAndPassword(e,p):await auth.signInWithEmailAndPassword(e,p)}catch(x){$("#er").textContent=ferr(x);$("#go").disabled=false}};
+ $("#go").onclick=go;ui().querySelectorAll("input").forEach(i=>i.onkeydown=k=>{if(k.key==="Enter")go()});
+ $("#gg").onclick=async()=>{const pr=new firebase.auth.GoogleAuthProvider();try{await auth.signInWithPopup(pr)}catch(x){if(/popup-blocked|operation-not-supported/.test(x.code||""))auth.signInWithRedirect(pr);else $("#er").textContent=ferr(x)}};
+ const fg=$("#fg");if(fg)fg.onclick=async()=>{const e=$("#em").value.trim();if(!e){$("#er").textContent="Écris d'abord ton e-mail.";return}try{await auth.sendPasswordResetEmail(e);$("#er").innerHTML='<span class="ok">E-mail de réinitialisation envoyé.</span>'}catch(x){$("#er").textContent=ferr(x)}}}
+// ---- stockage local chiffré (IndexedDB) ----
+function idb(){return new Promise((ok,ko)=>{const r=indexedDB.open("nq_cache",1);r.onupgradeneeded=()=>r.result.createObjectStore("p");r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
+async function iget(k){try{const d=await idb();return await new Promise(ok=>{const t=d.transaction("p").objectStore("p").get(k);t.onsuccess=()=>ok(t.result);t.onerror=()=>ok(null)})}catch(e){return null}}
+async function iput(k,v){try{const d=await idb();await new Promise(ok=>{const t=d.transaction("p","readwrite");t.objectStore("p").put(v,k);t.oncomplete=ok;t.onerror=ok})}catch(e){}}
+async function iclean(keep){try{const d=await idb();const s=d.transaction("p","readwrite").objectStore("p");const r=s.getAllKeys();r.onsuccess=()=>r.result.forEach(k=>{if(!String(k).startsWith(keep+"/"))s.delete(k)})}catch(e){}}
+const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function b64e(u){let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
+async function gz(str){if(!window.CompressionStream)return {z:0,d:btoa(unescape(encodeURIComponent(str)))};const b=await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();return {z:1,d:b64e(new Uint8Array(b))}}
+async function gunz(o){if(!o.z)return decodeURIComponent(escape(atob(o.d)));return await new Response(new Blob([b64d(o.d)]).stream().pipeThrough(new DecompressionStream("gzip"))).text()}
+// ---- synchronisation de la progression ----
+let U=null,lastHash="",syncing=false;
+function snap(){const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(APPK.test(k))o[k]=localStorage.getItem(k)}return o}
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0)+":"+s.length}
+async function push(force){if(!U||syncing)return;const js=JSON.stringify(snap()),h=hash(js);if(!force&&h===lastHash)return;syncing=true;
+ try{const g=await gz(js),CH=700000,parts=[];for(let i=0;i<g.d.length;i+=CH)parts.push(g.d.slice(i,i+CH));const t=Date.now();
+  const ref=db.doc("users/"+U.uid);const old=await ref.get().catch(()=>null);const on=old&&old.exists?(old.data().n||0):0;
+  const b=db.batch();parts.forEach((p,i)=>b.set(db.doc("users/"+U.uid+"/p/"+i),{d:p}));for(let i=parts.length;i<on;i++)b.delete(db.doc("users/"+U.uid+"/p/"+i));
+  b.set(ref,{n:parts.length,z:g.z,t,email:U.email||""});await b.commit();lastHash=h;localStorage.setItem("__nq_sync",JSON.stringify({uid:U.uid,t}));setDot("ok")}
+ catch(e){setDot("off")}finally{syncing=false}}
+async function pull(){const loc=JSON.parse(localStorage.getItem("__nq_sync")||"null");
+ if(loc&&loc.uid!==U.uid){Object.keys(snap()).forEach(k=>localStorage.removeItem(k));localStorage.removeItem("__nq_sync")}
+ let r;try{r=await db.doc("users/"+U.uid).get()}catch(e){return "offline"}
+ if(!r.exists)return "new";const m=r.data();const l2=JSON.parse(localStorage.getItem("__nq_sync")||"null");
+ if(l2&&l2.uid===U.uid&&l2.t>=m.t)return "local";
+ let d="";for(let i=0;i<m.n;i++){const p=await db.doc("users/"+U.uid+"/p/"+i).get();d+=p.data().d}
+ const o=JSON.parse(await gunz({z:m.z,d}));Object.keys(snap()).forEach(k=>localStorage.removeItem(k));Object.keys(o).forEach(k=>localStorage.setItem(k,o[k]));
+ localStorage.setItem("__nq_sync",JSON.stringify({uid:U.uid,t:m.t}));return "remote"}
+// ---- chargement de l'appli chiffrée ----
+function prog(f,t){msg(t);let b=$("#bar");if(!b){ui().innerHTML='<div class="bar"><i id="bar"></i></div>';b=$("#bar")}b.style.width=Math.round(f*100)+"%"}
+async function loadApp(){
+ prog(0.02,"Connexion…");
+ let man=null;try{man=await (await fetch("app/manifest.json",{cache:"no-store"})).json();localStorage.setItem("__nq_man",JSON.stringify(man))}catch(e){man=JSON.parse(localStorage.getItem("__nq_man")||"null")}
+ if(!man)throw new Error("Impossible de charger l'appli : vérifie ta connexion Internet.");
+ let K=null;try{const c=await db.doc("config/app").get();if(!c.exists)throw {code:"nokey"};K=c.data();localStorage.setItem("__nq_k",JSON.stringify(K))}
+ catch(e){if(e&&(e.code==="permission-denied"||e.code==="nokey")){localStorage.removeItem("__nq_k");throw {deny:e.code}}K=JSON.parse(localStorage.getItem("__nq_k")||"null")}
+ if(!K)throw new Error("Pas de connexion Internet pour la première ouverture.");
+ if(String(K.v)!==String(man.v))throw new Error("La clé de la version "+man.v+" n'est pas encore installée dans Firebase (config/app). Préviens l'administrateur.");
+ const key=await crypto.subtle.importKey("raw",b64d(K.k),"AES-GCM",false,["decrypt"]);const out=[];
+ for(let i=0;i<man.n;i++){prog(0.05+0.8*i/man.n,"Téléchargement du contenu… "+(i+1)+" / "+man.n);
+  let buf=await iget(man.v+"/"+i);if(!buf){const r=await fetch("app/"+man.v+"/p"+i+".bin");if(!r.ok)throw new Error("Fichier manquant sur le site : app/"+man.v+"/p"+i+".bin");buf=await r.arrayBuffer();await iput(man.v+"/"+i,buf)}
+  const u=new Uint8Array(buf);out.push(new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12)},key,u.slice(12))))}
+ iclean(man.v);prog(0.9,"Synchronisation de ta progression…");const st=await pull();
+ prog(1,"Ouverture…");let n=0;out.forEach(a=>n+=a.length);const all=new Uint8Array(n);let o=0;out.forEach(a=>{all.set(a,o);o+=a.length});
+ const txt=man.z?await new Response(new Blob([all]).stream().pipeThrough(new DecompressionStream("gzip"))).text():new TextDecoder().decode(all);
+ return {html:txt,st}}
+
+// ---- abonnement par code promo ----
+const FV=()=>firebase.firestore.FieldValue;
+const fmt=d=>d?d.toLocaleDateString("fr-FR",{day:"2-digit",month:"long",year:"numeric"}):"";
+async function mySub(){try{const r=await db.doc("subs/"+U.uid).get();if(!r.exists)return null;const d=r.data();const st=d.start&&d.start.toDate?d.start.toDate():null;if(!st)return null;return {start:st,days:d.days,until:new Date(st.getTime()+d.days*86400000),raw:d}}catch(e){return null}}
+async function redeem(code){code=String(code||"").trim().toUpperCase().replace(/\s+/g,"");if(code.length<6)throw new Error("Code trop court.");
+ const cref=db.doc("codes/"+code);let c;try{c=await cref.get()}catch(e){throw new Error("Vérifie ta connexion Internet.")}
+ if(!c.exists)throw new Error("Ce code n'existe pas. Vérifie les lettres et les chiffres.");const cd=c.data();if(cd.used)throw new Error("Ce code a déjà été utilisé.");
+ const s0=await mySub();const active=s0&&s0.until>new Date();const sref=db.doc("subs/"+U.uid);const b=db.batch();
+ b.update(cref,{used:true,usedBy:U.uid,usedEmail:U.email||"",usedAt:FV().serverTimestamp()});
+ b.set(sref,active?{start:s0.raw.start,days:s0.raw.days+cd.days,code,email:U.email||""}:{start:FV().serverTimestamp(),days:cd.days,code,email:U.email||""});
+ try{await b.commit()}catch(e){throw new Error("Activation refusée ("+(e.code||e.message)+"). Le code est peut-être déjà utilisé.")}
+ return cd.days}
+function paywall(u){U=u;msg("🔒 Abonnement nécessaire");
+ ui().innerHTML=`<p style="text-align:center;margin-top:0">Bonjour <b>${esc(u.email||"")}</b> ! Pour étudier sur NeuroQuest, il faut un <b>code d'accès</b>.</p>
+ <div style="background:#1f2a42;border:1px solid #2b3956;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px">💬 ${esc(CONTACT)}</div>
+ <label for="pc">Code d'accès</label><input id="pc" autocomplete="off" autocapitalize="characters" placeholder="NQ-XXXX-XXXX" style="text-transform:uppercase;letter-spacing:1px">
+ <button class="pri" id="pgo" style="width:100%;margin-top:8px">Activer mon code</button><div class="err" id="er"></div>
+ <button id="so" style="width:100%;margin-top:6px">Se déconnecter</button>`;
+ $("#so").onclick=()=>auth.signOut().then(()=>location.reload());
+ const go=async()=>{$("#er").textContent="";$("#pgo").disabled=true;$("#pgo").textContent="Vérification…";
+  try{const d=await redeem($("#pc").value);$("#er").innerHTML=`<span class="ok">✅ Code activé : ${d} jours d'accès. Ouverture…</span>`;setTimeout(()=>location.reload(),900)}
+  catch(e){$("#er").textContent=e.message;$("#pgo").disabled=false;$("#pgo").textContent="Activer mon code"}};
+ $("#pgo").onclick=go;$("#pc").onkeydown=k=>{if(k.key==="Enter")go()}}
+// ---- administration (seulement pour l'administrateur) ----
+const isAdmin=()=>U&&U.email===ADMIN_EMAIL&&U.emailVerified;
+function newCode(){const A="ABCDEFGHJKMNPQRSTUVWXYZ23456789",r=crypto.getRandomValues(new Uint8Array(8));let s="";r.forEach(x=>s+=A[x%A.length]);return "NQ-"+s.slice(0,4)+"-"+s.slice(4)}
+function panel(title,html){const old=document.getElementById("nqpanel");if(old)old.remove();const w=document.createElement("div");w.id="nqpanel";
+ w.style.cssText="position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px;font:15px system-ui,sans-serif";
+ w.innerHTML=`<div style="background:var(--card,#182033);color:var(--ink,#eef2fb);border:1px solid var(--line,#2b3956);border-radius:16px;width:100%;max-width:640px;padding:16px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">${title}</b><button id="pnx" style="min-height:36px;padding:4px 12px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--card2,#1f2a42);color:inherit">✕</button></div><div id="pnb" style="margin-top:10px">${html}</div></div>`;
+ document.body.appendChild(w);w.querySelector("#pnx").onclick=()=>w.remove();w.addEventListener("keydown",e=>e.stopPropagation());return w}
+const bst="min-height:38px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--card2,#1f2a42);color:inherit;font:inherit;padding:4px 12px;margin:3px 0;cursor:pointer";
+const ist="min-height:38px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--bg,#0f1420);color:inherit;font:inherit;padding:0 10px";
+async function adminPanel(){const w=panel("🛠️ Administration",`
+ <div style="font-weight:700;margin:6px 0">🎟️ Créer des codes d'accès</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label>Nombre <input id="an" type="number" min="1" max="50" value="5" style="${ist};width:80px"></label><label>Jours <input id="ad" type="number" min="1" max="3650" value="30" style="${ist};width:90px"></label><button id="ago" style="${bst};background:#f0647a;color:#0c111c;font-weight:700">Créer</button></div>
+ <div id="anew" style="margin-top:8px"></div>
+ <div style="font-weight:700;margin:14px 0 6px">📋 Codes existants</div><div id="alist">Chargement…</div>
+ <div style="font-weight:700;margin:14px 0 6px">👥 Abonnés</div><div id="asubs">Chargement…</div>
+ <div style="font-weight:700;margin:14px 0 6px">🔑 Clé d'une nouvelle version</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="av" placeholder="version (ex. 42)" style="${ist};width:130px"><input id="ak" placeholder="clé k" style="${ist};flex:1;min-width:200px"><button id="aks" style="${bst}">Installer</button></div><div id="akm" style="font-size:13px;margin-top:4px"></div>`);
+ const q=s=>w.querySelector(s);
+ async function list(){try{const r=await db.collection("codes").orderBy("created","desc").limit(300).get();const rows=r.docs.map(d=>({id:d.id,...d.data()}));
+  const free=rows.filter(x=>!x.used);q("#alist").innerHTML=(free.length?`<button id="acp" style="${bst}">📋 Copier les ${free.length} codes libres</button>`:"")+
+  `<div style="max-height:260px;overflow:auto;margin-top:6px;font-size:14px">${rows.map(x=>`<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line,#2b3956);padding:5px 0"><code style="font-size:14px;flex:0 0 auto">${x.id}</code><span style="flex:1;opacity:.8">${x.days} j · ${x.used?"✅ utilisé par "+esc(x.usedEmail||"?")+(x.usedAt&&x.usedAt.toDate?" le "+fmt(x.usedAt.toDate()):""):"🟢 libre"}</span>${x.used?"":`<button data-del="${x.id}" style="${bst};padding:2px 8px" aria-label="Supprimer">🗑️</button>`}</div>`).join("")||"Aucun code."}</div>`;
+  const cp=q("#acp");if(cp)cp.onclick=()=>{navigator.clipboard.writeText(free.map(x=>x.id).join("\n")).then(()=>cp.textContent="✅ Copié")};
+  w.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(!b.dataset.s){b.dataset.s=1;b.textContent="Sûr ?";return}await db.doc("codes/"+b.dataset.del).delete();list()})}catch(e){q("#alist").textContent="Erreur : "+(e.code||e.message)}}
+ async function subs(){try{const r=await db.collection("subs").get();const now=new Date();q("#asubs").innerHTML=`<div style="max-height:220px;overflow:auto;font-size:14px">${r.docs.map(d=>{const x=d.data();const st=x.start&&x.start.toDate?x.start.toDate():null;const un=st?new Date(st.getTime()+x.days*86400000):null;return `<div style="border-top:1px solid var(--line,#2b3956);padding:5px 0">${esc(x.email||d.id)} — ${un?(un>now?"🟢 jusqu'au "+fmt(un):"🔴 expiré le "+fmt(un)):"?"}</div>`}).join("")||"Aucun abonné."}</div>`}catch(e){q("#asubs").textContent="Erreur : "+(e.code||e.message)}}
+ q("#ago").onclick=async()=>{const n=Math.max(1,Math.min(50,+q("#an").value||1)),d=Math.max(1,Math.min(3650,+q("#ad").value||30));const b=db.batch(),ids=[];
+  for(let i=0;i<n;i++){const id=newCode();ids.push(id);b.set(db.doc("codes/"+id),{days:d,used:false,created:FV().serverTimestamp()})}
+  try{await b.commit();q("#anew").innerHTML=`<div style="background:var(--card2,#1f2a42);border-radius:10px;padding:8px 10px"><div style="font-size:13px;opacity:.8">${n} code(s) de ${d} jours créés :</div><pre style="margin:6px 0;font-size:15px;white-space:pre-wrap">${ids.join("\n")}</pre><button id="acp2" style="${bst}">📋 Copier</button></div>`;q("#acp2").onclick=()=>navigator.clipboard.writeText(ids.join("\n")).then(()=>q("#acp2").textContent="✅ Copié");list()}
+  catch(e){q("#anew").textContent="Erreur : "+(e.code||e.message)}};
+ q("#aks").onclick=async()=>{const v=q("#av").value.trim(),k=q("#ak").value.trim();if(!v||k.length<40){q("#akm").textContent="Version et clé obligatoires.";return}try{await db.doc("config/app").set({v,k});q("#akm").textContent="✅ Clé de la version "+v+" installée."}catch(e){q("#akm").textContent="Erreur : "+(e.code||e.message)}};
+ list();subs()}
+async function addCodeUI(){const w=panel("🎟️ Ajouter un code d'accès",`<p style="margin-top:0;font-size:14px">${esc(CONTACT)}</p><input id="pc2" autocomplete="off" placeholder="NQ-XXXX-XXXX" style="${ist};width:100%;text-transform:uppercase"><button id="pg2" style="${bst};width:100%;margin-top:8px;background:#f0647a;color:#0c111c;font-weight:700">Activer</button><div id="pm2" style="margin-top:6px;font-size:14px"></div>`);
+ w.querySelector("#pg2").onclick=async()=>{const m=w.querySelector("#pm2");m.textContent="Vérification…";try{const d=await redeem(w.querySelector("#pc2").value);const s=await mySub();m.textContent="✅ +"+d+" jours. Accès jusqu'au "+fmt(s&&s.until)}catch(e){m.textContent="❌ "+e.message}}}
+// ---- menu compte dans l'appli ----
+let dot=null;function setDot(s){if(dot)dot.style.background=s==="ok"?"#2fc48d":"#d98c00"}
+function accountMenu(){const b=document.createElement("button");b.id="nqacc";b.setAttribute("aria-label","Mon compte");b.textContent="👤";
+ b.style.cssText="position:fixed;left:10px;bottom:10px;z-index:9998;width:42px;height:42px;border-radius:50%;border:1px solid var(--line,#2b3956);background:var(--card,#182033);color:var(--ink,#eef2fb);font-size:18px;opacity:.85;cursor:pointer";
+ dot=document.createElement("i");dot.style.cssText="position:absolute;right:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#2fc48d";b.appendChild(dot);
+ b.onclick=()=>{const old=document.getElementById("nqaccm");if(old){old.remove();return}const m=document.createElement("div");m.id="nqaccm";
+  m.style.cssText="position:fixed;left:10px;bottom:60px;z-index:9999;background:var(--card,#182033);color:var(--ink,#eef2fb);border:1px solid var(--line,#2b3956);border-radius:14px;padding:12px;width:260px;box-shadow:0 8px 24px rgba(0,0,0,.35);font:15px system-ui,sans-serif";
+  m.innerHTML=`<div style="font-size:13px;opacity:.75">Connecté :</div><div style="font-weight:700;word-break:break-all;margin-bottom:4px">${esc(U.email||"compte Google")}</div><div id="nqsub" style="font-size:13px;opacity:.85;margin-bottom:8px">${isAdmin()?"👑 Administrateur":"…"}</div>
+  ${isAdmin()?`<button id="nqadm" style="width:100%;margin:4px 0;min-height:40px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--card2,#1f2a42);color:inherit;font:inherit">🛠️ Administration</button>`:`<button id="nqcode" style="width:100%;margin:4px 0;min-height:40px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--card2,#1f2a42);color:inherit;font:inherit">🎟️ Ajouter un code</button>`}
+  <button id="nqsy" style="width:100%;margin:4px 0;min-height:40px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--card2,#1f2a42);color:inherit;font:inherit">🔄 Synchroniser maintenant</button>
+  <button id="nqout" style="width:100%;margin:4px 0;min-height:40px;border-radius:10px;border:1px solid #e74c3c;background:#e74c3c;color:#fff;font:inherit;font-weight:700">🚪 Se déconnecter</button>`;
+  document.body.appendChild(m);
+  if(!isAdmin())mySub().then(x=>{const e=m.querySelector("#nqsub");if(e)e.textContent=x?(x.until>new Date()?"Accès jusqu'au "+fmt(x.until):"Accès expiré le "+fmt(x.until)):""});
+  const ad=m.querySelector("#nqadm");if(ad)ad.onclick=()=>{m.remove();adminPanel()};const cc=m.querySelector("#nqcode");if(cc)cc.onclick=()=>{m.remove();addCodeUI()};
+  m.querySelector("#nqsy").onclick=async function(){this.textContent="…";await push(true);this.textContent="✅ Synchronisé"};
+  m.querySelector("#nqout").onclick=async function(){if(!this.dataset.s){this.dataset.s=1;this.textContent="Confirmer ?";setTimeout(()=>{this.dataset.s="";this.textContent="🚪 Se déconnecter"},3000);return}
+   this.textContent="Sauvegarde…";await push(true);Object.keys(snap()).forEach(k=>localStorage.removeItem(k));["__nq_sync","__nq_k"].forEach(k=>localStorage.removeItem(k));await auth.signOut();location.replace(location.pathname)}};
+ document.body.appendChild(b)}
+// ---- démarrage ----
+let started=false;
+auth.onAuthStateChanged(async u=>{if(!u){if(!started)loginUI();return}if(started)return;started=true;U=u;
+ try{const {html}=await loadApp();window.__NQ_ACCOUNT={email:u.email,push,signOut:()=>auth.signOut()};
+  document.open();document.write(html);document.close();
+  const ready=()=>{if(!document.body){return setTimeout(ready,50)}accountMenu();lastHash="";push();setInterval(()=>push(),45000)};ready();
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")push()});window.addEventListener("pagehide",()=>push())}
+ catch(e){started=false;if(e&&e.deny){paywall(u);return}
+  msg("⚠️ "+esc(e.message||e));ui().innerHTML='<button id="rt" class="pri" style="width:100%">Réessayer</button><button id="so" style="width:100%;margin-top:8px">Se déconnecter</button>';$("#rt").onclick=()=>location.reload();$("#so").onclick=()=>auth.signOut().then(()=>location.reload())}});
+})();
+</script></body></html>

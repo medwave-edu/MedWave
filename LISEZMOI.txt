@@ -1,0 +1,5 @@
+Ce dossier est le site NeuroQuest à mettre sur GitHub Pages.
+- index.html        : page de connexion (seul fichier lisible)
+- app/manifest.json : numéro de version
+- app/41/p0..p4.bin : l'appli chiffrée (illisible sans la clé)
+NE METS JAMAIS le fichier CLE_version_41.txt sur GitHub.
