@@ -257,7 +257,11 @@ function accountMenu(){const b=document.createElement("button");b.id="nqacc";b.s
   m.querySelector("#nqsy").onclick=async function(){this.textContent="…";await push(true);this.textContent="✅ Synchronisé"};
   m.querySelector("#nqout").onclick=async function(){if(!this.dataset.s){this.dataset.s=1;this.textContent="Confirmer ?";setTimeout(()=>{this.dataset.s="";this.textContent="🚪 Se déconnecter"},3000);return}
    this.textContent="Sauvegarde…";await push(true);Object.keys(snap()).forEach(k=>localStorage.removeItem(k));["__nq_sync","__nq_k"].forEach(k=>localStorage.removeItem(k));await auth.signOut();location.replace(location.pathname)}};
- document.body.appendChild(b)}
+ document.body.appendChild(b);
+ const h=document.createElement("button");h.id="nqback";h.setAttribute("aria-label","Retour aux matières");h.title="Retour aux années, semestres et matières";h.innerHTML="📚 <span>Matières</span>";
+ h.style.cssText="position:fixed;left:60px;bottom:10px;z-index:9998;height:42px;padding:0 14px;border-radius:21px;border:1px solid var(--line,#2b3956);background:var(--card,#182033);color:var(--ink,#eef2fb);font:600 14px system-ui,sans-serif;opacity:.9;cursor:pointer;display:flex;align-items:center;gap:6px";
+ h.onclick=async function(){this.innerHTML="⏳ <span>Sauvegarde…</span>";try{await push(true)}catch(e){}location.replace(location.pathname)};
+ document.body.appendChild(h)}
 // ---- démarrage ----
 let started=false;
 auth.onAuthStateChanged(async u=>{if(!u){if(!started)loginUI();return}if(started)return;started=true;U=u;
