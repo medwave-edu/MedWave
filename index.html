@@ -133,12 +133,27 @@ async function getKey(){prog(0.02,"Connexion…");
  MAN=man;KEY=await crypto.subtle.importKey("raw",b64d(K.k),"AES-GCM",false,["decrypt"]);
  iclean(man.subjects.map(x=>man.v+"/"+x.id+"/"+x.h+"/"));
  prog(0.1,"Synchronisation de ta progression…");await pull();return man}
-async function loadSubject(sb){const man=MAN,out=[];$("#box").style.maxWidth="";
- for(let i=0;i<sb.n;i++){prog(0.05+0.85*i/sb.n,"Téléchargement : "+sb.t+" … "+(i+1)+" / "+sb.n);const ck=man.v+"/"+sb.id+"/"+sb.h+"/"+i,path="app/"+man.v+"/"+sb.id+"/p"+i+".bin";
-  let buf=await iget(ck);if(!buf){const r=await fetch(path+"?h="+sb.h);if(!r.ok)throw new Error("Fichier manquant sur le site : "+path);buf=await r.arrayBuffer();await iput(ck,buf)}
-  const u=new Uint8Array(buf);out.push(new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12)},KEY,u.slice(12))))}
- prog(1,"Ouverture…");let n=0;out.forEach(a=>n+=a.length);const all=new Uint8Array(n);let o=0;out.forEach(a=>{all.set(a,o);o+=a.length});
+// téléchargement d'un morceau : progression visible + arrêt si plus rien n'arrive pendant 45 s
+async function getBin(url,show){const ac=new AbortController();let idle;const kick=()=>{clearTimeout(idle);idle=setTimeout(()=>ac.abort(),45000)};kick();
+ try{const r=await fetch(url,{signal:ac.signal,cache:"no-store"});if(!r.ok)throw new Error("Fichier manquant sur le site ("+r.status+") : "+url.split("?")[0]);
+  if(!r.body||!r.body.getReader){const b=await r.arrayBuffer();return b}
+  const rd=r.body.getReader(),parts=[];let got=0;for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;kick();show(got)}
+  const u=new Uint8Array(got);let o=0;parts.forEach(x=>{u.set(x,o);o+=x.length});return u.buffer}
+ catch(e){if(e&&e.name==="AbortError")throw new Error("Le téléchargement ne répond plus (45 s sans données). Vérifie ta connexion Internet puis réessaie.");if(e instanceof TypeError)throw new Error("Téléchargement impossible : "+(e.message||"erreur réseau")+". Vérifie ta connexion Internet puis réessaie.");throw e}
+ finally{clearTimeout(idle)}}
+async function loadSubject(sb){const man=MAN,out=[];$("#box").style.maxWidth="";const t0=Date.now();let step="";
+ const base=i=>"Téléchargement : "+sb.t+" … "+(i+1)+" / "+sb.n;let cur=0;
+ const tick=setInterval(()=>{const m=$("#msg");if(m&&step)m.textContent=base(cur)+" · "+step+" · "+Math.round((Date.now()-t0)/1000)+" s"},1000);
+ try{for(let i=0;i<sb.n;i++){cur=i;prog(0.05+0.85*i/sb.n,base(i));const ck=man.v+"/"+sb.id+"/"+sb.h+"/"+i,path="app/"+man.v+"/"+sb.id+"/p"+i+".bin";
+  step="cache";let buf=await iget(ck);
+  if(!buf){step="réseau";buf=await getBin(path+"?h="+sb.h,g=>{step=(g/1048576).toFixed(1)+" Mo reçus"});step="enregistrement";await iput(ck,buf)}
+  step="déchiffrement";const u=new Uint8Array(buf);let dec;
+  try{dec=await crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12)},KEY,u.slice(12))}catch(e){throw new Error("Le morceau "+(i+1)+" de "+sb.t+" est illisible (taille "+u.length+"). Réessaie ; si ça continue, préviens l'administrateur.")}
+  out.push(new Uint8Array(dec))}
+ step="";prog(1,"Ouverture…");let n=0;out.forEach(a=>n+=a.length);const all=new Uint8Array(n);let o=0;out.forEach(a=>{all.set(a,o);o+=a.length});
+ if(sb.z&&!window.DecompressionStream)throw new Error("Ce navigateur est trop ancien pour ouvrir les matières. Mets à jour Chrome ou Safari.");
  return sb.z?await new Response(new Blob([all]).stream().pipeThrough(new DecompressionStream("gzip"))).text():new TextDecoder().decode(all)}
+ finally{clearInterval(tick)}}
 const YN=["1re","2e","3e","4e","5e","6e","7e"];
 // ---- XP : chaque matière garde son niveau ; on additionne par semestre, par année et au total ----
 function sxp(sb){try{const x=sb.x;if(!x)return 0;const i=x.indexOf(".");const k=i<0?x:x.slice(0,i),f=i<0?"":x.slice(i+1);const v=localStorage.getItem(k);if(v==null)return 0;const o=JSON.parse(v);const n=f?(o&&o[f]):o;return Math.max(0,Math.floor(+n||0))}catch(e){return 0}}
