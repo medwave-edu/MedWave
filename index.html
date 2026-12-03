@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow"><title>NeuroQuest</title>
+<meta name="robots" content="noindex,nofollow"><title>MedWave</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;background:#0f1420;color:#eef2fb;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}
-.card{width:100%;max-width:420px;background:#182033;border:1px solid #2b3956;border-radius:18px;padding:22px 20px}
+.card{width:100%;max-width:420px;transition:max-width .2s;background:#182033;border:1px solid #2b3956;border-radius:18px;padding:22px 20px}
 h1{margin:6px 0 2px;font-size:24px;text-align:center}.sub{color:#9aa7c2;font-size:14px;text-align:center;margin-bottom:14px}
 .tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1}
 button{font:inherit;cursor:pointer;border-radius:12px;min-height:44px;padding:8px 14px;border:1px solid #2b3956;background:#1f2a42;color:#eef2fb}
@@ -15,10 +15,17 @@ label{font-size:13px;color:#9aa7c2}.err{color:#ff6b6b;font-size:14px;min-height:
 .lnk{background:none;border:0;color:#6db3ff;min-height:0;padding:4px;font-size:14px}
 .bar{height:10px;border-radius:6px;background:#0f1420;border:1px solid #2b3956;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:#f0647a;transition:width .2s}
 .foot{margin-top:18px;color:#6c7895;font-size:13px}
+.pk-lbl{font-size:13px;color:#9aa7c2;margin:12px 0 6px;font-weight:600}.pk-row{display:flex;gap:6px;flex-wrap:wrap}
+.pk-y{flex:1;min-width:64px;display:flex;flex-direction:column;align-items:center;line-height:1.2;padding:6px 4px}.pk-y small{font-size:11px;opacity:.75;font-weight:400}
+.pk-s{flex:1;line-height:1.2;padding:6px 4px}.pk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.pk-c{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:14px;min-height:110px;border-radius:16px;background:#1f2a42}
+.pk-c:hover{border-color:#f0647a}.pk-i{font-size:30px}.pk-c b{font-size:17px}.pk-c small{color:#9aa7c2;font-size:13px}
+.pk-empty{grid-column:1/-1;text-align:center;color:#9aa7c2;padding:26px 10px;border:1px dashed #2b3956;border-radius:16px}
+.pk-acts{display:flex;gap:8px;margin-top:16px}.pk-acts button{flex:1;font-size:14px}
 </style></head><body>
 <div class="card" id="box">
  <svg viewBox="-1.2 -1.2 2.4 2.4" width="64" height="64" style="display:block;margin:0 auto" aria-hidden="true"><circle r="1.12" fill="#fff"/><path d="M-0.735,-0.42A0.9,0.9 0 1 0 0.735,-0.42L0.577,-0.42A0.68,0.68 0 1 1 -0.577,-0.42Z" fill="#0b3a8c"/><path d="M0,-1.05C0.12,-0.7 0.38,-0.3 0.36,0.12A0.36,0.36 0 1 1 -0.36,0.12C-0.38,-0.3 -0.12,-0.7 0,-1.05Z" fill="#b5121f"/></svg>
- <h1>NeuroQuest</h1><div class="sub" id="msg">Chargement…</div><div id="ui"></div>
+ <h1>MedWave</h1><div class="sub" id="msg">Chargement…</div><div id="ui"></div>
 </div>
 <div class="foot" dir="rtl" lang="ar">التعبئة التربوية - الجامعة اليسوعية</div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -36,7 +43,7 @@ const ADMIN_EMAIL = "mawassihassan202003@gmail.com";
 (function(){
 const $=s=>document.querySelector(s),ui=()=>$("#ui"),msg=t=>{const m=$("#msg");if(m)m.innerHTML=t};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const APPK=/^(neuroquest_|nq_)/;
+const APPK=/^(neuroquest_|nq_|histoGen_|etude_|jeu_)/;
 if(!window.firebase||!FB_CONFIG.apiKey){msg("⚠️ Configuration Firebase manquante ou Internet indisponible au premier lancement.");return}
 firebase.initializeApp(FB_CONFIG);const auth=firebase.auth(),db=firebase.firestore();
 const FR={"auth/invalid-email":"Adresse e-mail invalide.","auth/user-not-found":"Aucun compte avec cet e-mail.","auth/wrong-password":"Mot de passe incorrect.","auth/invalid-credential":"E-mail ou mot de passe incorrect.","auth/email-already-in-use":"Un compte existe déjà avec cet e-mail : connecte-toi.","auth/weak-password":"Mot de passe trop court (6 caractères minimum).","auth/too-many-requests":"Trop d'essais. Réessaie dans quelques minutes.","auth/network-request-failed":"Pas de connexion Internet.","auth/popup-closed-by-user":"Fenêtre Google fermée.","auth/unauthorized-domain":"Ce site n'est pas autorisé dans Firebase (Authorized domains)."};
@@ -77,7 +84,7 @@ function loginUI(err){msg("Connecte-toi pour étudier");
 function idb(){return new Promise((ok,ko)=>{const r=indexedDB.open("nq_cache",1);r.onupgradeneeded=()=>r.result.createObjectStore("p");r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
 async function iget(k){try{const d=await idb();return await new Promise(ok=>{const t=d.transaction("p").objectStore("p").get(k);t.onsuccess=()=>ok(t.result);t.onerror=()=>ok(null)})}catch(e){return null}}
 async function iput(k,v){try{const d=await idb();await new Promise(ok=>{const t=d.transaction("p","readwrite");t.objectStore("p").put(v,k);t.oncomplete=ok;t.onerror=ok})}catch(e){}}
-async function iclean(keep){try{const d=await idb();const s=d.transaction("p","readwrite").objectStore("p");const r=s.getAllKeys();r.onsuccess=()=>r.result.forEach(k=>{if(!String(k).startsWith(keep+"/"))s.delete(k)})}catch(e){}}
+async function iclean(keep){try{const d=await idb();const s=d.transaction("p","readwrite").objectStore("p");const r=s.getAllKeys();r.onsuccess=()=>r.result.forEach(k=>{if(!keep.some(p=>String(k).startsWith(p)))s.delete(k)})}catch(e){}}
 const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 function b64e(u){let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
 async function gz(str){if(!window.CompressionStream)return {z:0,d:btoa(unescape(encodeURIComponent(str)))};const b=await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();return {z:1,d:b64e(new Uint8Array(b))}}
@@ -102,22 +109,39 @@ async function pull(){const loc=JSON.parse(localStorage.getItem("__nq_sync")||"n
  localStorage.setItem("__nq_sync",JSON.stringify({uid:U.uid,t:m.t}));return "remote"}
 // ---- chargement de l'appli chiffrée ----
 function prog(f,t){msg(t);let b=$("#bar");if(!b){ui().innerHTML='<div class="bar"><i id="bar"></i></div>';b=$("#bar")}b.style.width=Math.round(f*100)+"%"}
-async function loadApp(){
- prog(0.02,"Connexion…");
+let MAN=null,KEY=null;
+async function getKey(){prog(0.02,"Connexion…");
  let man=null;try{man=await (await fetch("app/manifest.json",{cache:"no-store"})).json();localStorage.setItem("__nq_man",JSON.stringify(man))}catch(e){man=JSON.parse(localStorage.getItem("__nq_man")||"null")}
- if(!man)throw new Error("Impossible de charger l'appli : vérifie ta connexion Internet.");
+ if(!man||!man.subjects)throw new Error("Impossible de charger MedWave : vérifie ta connexion Internet.");
  let K=null;try{const c=await db.doc("config/app").get();if(!c.exists)throw {code:"nokey"};K=c.data();localStorage.setItem("__nq_k",JSON.stringify(K))}
  catch(e){if(e&&(e.code==="permission-denied"||e.code==="nokey")){localStorage.removeItem("__nq_k");throw {deny:e.code}}K=JSON.parse(localStorage.getItem("__nq_k")||"null")}
  if(!K)throw new Error("Pas de connexion Internet pour la première ouverture.");
  if(String(K.v)!==String(man.v))throw new Error("La clé de la version "+man.v+" n'est pas encore installée dans Firebase (config/app). Préviens l'administrateur.");
- const key=await crypto.subtle.importKey("raw",b64d(K.k),"AES-GCM",false,["decrypt"]);const out=[];
- for(let i=0;i<man.n;i++){prog(0.05+0.8*i/man.n,"Téléchargement du contenu… "+(i+1)+" / "+man.n);
-  let buf=await iget(man.v+"/"+i);if(!buf){const r=await fetch("app/"+man.v+"/p"+i+".bin");if(!r.ok)throw new Error("Fichier manquant sur le site : app/"+man.v+"/p"+i+".bin");buf=await r.arrayBuffer();await iput(man.v+"/"+i,buf)}
-  const u=new Uint8Array(buf);out.push(new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12)},key,u.slice(12))))}
- iclean(man.v);prog(0.9,"Synchronisation de ta progression…");const st=await pull();
+ MAN=man;KEY=await crypto.subtle.importKey("raw",b64d(K.k),"AES-GCM",false,["decrypt"]);
+ iclean(man.subjects.map(x=>man.v+"/"+x.id+"/"+x.h+"/"));
+ prog(0.1,"Synchronisation de ta progression…");await pull();return man}
+async function loadSubject(sb){const man=MAN,out=[];$("#box").style.maxWidth="";
+ for(let i=0;i<sb.n;i++){prog(0.05+0.85*i/sb.n,"Téléchargement : "+sb.t+" … "+(i+1)+" / "+sb.n);const ck=man.v+"/"+sb.id+"/"+sb.h+"/"+i,path="app/"+man.v+"/"+sb.id+"/p"+i+".bin";
+  let buf=await iget(ck);if(!buf){const r=await fetch(path+"?h="+sb.h);if(!r.ok)throw new Error("Fichier manquant sur le site : "+path);buf=await r.arrayBuffer();await iput(ck,buf)}
+  const u=new Uint8Array(buf);out.push(new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12)},KEY,u.slice(12))))}
  prog(1,"Ouverture…");let n=0;out.forEach(a=>n+=a.length);const all=new Uint8Array(n);let o=0;out.forEach(a=>{all.set(a,o);o+=a.length});
- const txt=man.z?await new Response(new Blob([all]).stream().pipeThrough(new DecompressionStream("gzip"))).text():new TextDecoder().decode(all);
- return {html:txt,st}}
+ return sb.z?await new Response(new Blob([all]).stream().pipeThrough(new DecompressionStream("gzip"))).text():new TextDecoder().decode(all)}
+const YN=["1re","2e","3e","4e","5e","6e","7e"];
+function pickerUI(man){return new Promise(ok=>{let P={y:5,s:1};try{P=Object.assign(P,JSON.parse(localStorage.getItem("__nq_pick")||"{}"))}catch(e){}
+ const box=$("#box");box.style.maxWidth="760px";
+ const draw=()=>{localStorage.setItem("__nq_pick",JSON.stringify(P));msg("Choisis ton année, ton semestre, puis ta matière");
+  const L=man.subjects.filter(x=>x.y===P.y&&x.s===P.s);const cnt=(y,s)=>man.subjects.filter(x=>x.y===y&&(!s||x.s===s)).length;
+  ui().innerHTML=`<div class="pk-lbl">Année</div><div class="pk-row">${YN.map((n,k)=>`<button class="pk-y${P.y===k+1?" on":""}" data-y="${k+1}">${n}<small>${cnt(k+1)?cnt(k+1)+" matière"+(cnt(k+1)>1?"s":""):"—"}</small></button>`).join("")}</div>
+  <div class="pk-lbl">Semestre</div><div class="pk-row">${[1,2].map(x=>`<button class="pk-s${P.s===x?" on":""}" data-s="${x}">Semestre ${x}<small style="display:block;font-size:11px;opacity:.75;font-weight:400">${cnt(P.y,x)?cnt(P.y,x)+" matière"+(cnt(P.y,x)>1?"s":""):"—"}</small></button>`).join("")}</div>
+  <div class="pk-lbl">${YN[P.y-1]} année · semestre ${P.s}</div>
+  <div class="pk-grid">${L.length?L.map(x=>`<button class="pk-c" data-id="${x.id}"><span class="pk-i">${x.i||"📘"}</span><b>${esc(x.t)}</b><small>${esc(x.d||"")}</small></button>`).join(""):`<div class="pk-empty">📭 Aucune matière pour l'instant dans ce semestre.<br><small>Elles seront ajoutées bientôt.</small></div>`}</div>
+  <div class="pk-acts">${isAdmin()?`<button id="pkadm">🛠️ Administration</button>`:`<button id="pkcode">🎟️ Mon accès</button>`}<button id="pkout">🚪 Se déconnecter</button></div>`;
+  ui().querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{P.y=+b.dataset.y;if(!cnt(P.y,P.s)&&cnt(P.y,P.s===1?2:1))P.s=P.s===1?2:1;draw()});
+  ui().querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{P.s=+b.dataset.s;draw()});
+  ui().querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{P.last=b.dataset.id;localStorage.setItem("__nq_pick",JSON.stringify(P));ok(man.subjects.find(x=>x.id===b.dataset.id))});
+  const a=$("#pkadm");if(a)a.onclick=()=>adminPanel();const c=$("#pkcode");if(c)c.onclick=()=>addCodeUI();
+  $("#pkout").onclick=async function(){if(!this.dataset.s){this.dataset.s=1;this.textContent="Confirmer ?";return}this.textContent="Sauvegarde…";await push(true);Object.keys(snap()).forEach(k=>localStorage.removeItem(k));["__nq_sync","__nq_k"].forEach(k=>localStorage.removeItem(k));await auth.signOut();location.replace(location.pathname)}};
+ draw()})}
 
 // ---- abonnement par code promo ----
 const FV=()=>firebase.firestore.FieldValue;
@@ -155,7 +179,7 @@ function devBlockUI(u){return new Promise(ok=>{msg("📱 Limite d'appareils atte
  $("#so").onclick=()=>auth.signOut().then(()=>location.reload());
  $("#dg").onclick=async()=>{$("#er").textContent="Vérification…";$("#dg").disabled=true;try{const n=await redeemDev($("#dc").value);$("#er").innerHTML='<span class="ok">✅ Appareil autorisé pour '+n+' jours. Ouverture…</span>';setTimeout(ok,700)}catch(x){$("#er").textContent="❌ "+x.message;$("#dg").disabled=false}}})}
 function paywall(u){U=u;msg("🔒 Abonnement nécessaire");
- ui().innerHTML=`<p style="text-align:center;margin-top:0">Bonjour <b>${esc(u.email||"")}</b> ! Pour étudier sur NeuroQuest, il faut un <b>code d'accès</b>.</p>
+ ui().innerHTML=`<p style="text-align:center;margin-top:0">Bonjour <b>${esc(u.email||"")}</b> ! Pour étudier sur MedWave, il faut un <b>code d'accès</b>.</p>
  <div style="background:#1f2a42;border:1px solid #2b3956;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px">💬 ${esc(CONTACT)}</div>
  <label for="pc">Code d'accès</label><input id="pc" autocomplete="off" autocapitalize="characters" placeholder="NQ-XXXX-XXXX" style="text-transform:uppercase;letter-spacing:1px">
  <button class="pri" id="pgo" style="width:100%;margin-top:8px">Activer mon code</button><div class="err" id="er"></div>
@@ -223,11 +247,13 @@ function accountMenu(){const b=document.createElement("button");b.id="nqacc";b.s
   m.style.cssText="position:fixed;left:10px;bottom:60px;z-index:9999;background:var(--card,#182033);color:var(--ink,#eef2fb);border:1px solid var(--line,#2b3956);border-radius:14px;padding:12px;width:260px;box-shadow:0 8px 24px rgba(0,0,0,.35);font:15px system-ui,sans-serif";
   m.innerHTML=`<div style="font-size:13px;opacity:.75">Connecté :</div><div style="font-weight:700;word-break:break-all;margin-bottom:4px">${esc(U.email||"compte Google")}</div><div id="nqsub" style="font-size:13px;opacity:.85;margin-bottom:8px">${isAdmin()?"👑 Administrateur":"…"}</div>
   ${isAdmin()?`<button id="nqadm" style="width:100%;margin:4px 0;min-height:40px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--card2,#1f2a42);color:inherit;font:inherit">🛠️ Administration</button>`:`<button id="nqcode" style="width:100%;margin:4px 0;min-height:40px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--card2,#1f2a42);color:inherit;font:inherit">🎟️ Ajouter un code</button>`}
+  <button id="nqhome" style="width:100%;margin:4px 0;min-height:40px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--card2,#1f2a42);color:inherit;font:inherit">📚 Changer de matière</button>
   <button id="nqsy" style="width:100%;margin:4px 0;min-height:40px;border-radius:10px;border:1px solid var(--line,#2b3956);background:var(--card2,#1f2a42);color:inherit;font:inherit">🔄 Synchroniser maintenant</button>
   <button id="nqout" style="width:100%;margin:4px 0;min-height:40px;border-radius:10px;border:1px solid #e74c3c;background:#e74c3c;color:#fff;font:inherit;font-weight:700">🚪 Se déconnecter</button>`;
   document.body.appendChild(m);
   if(!isAdmin())mySub().then(x=>{const e=m.querySelector("#nqsub");if(e)e.textContent=x?(x.until>new Date()?"Accès jusqu'au "+fmt(x.until):"Accès expiré le "+fmt(x.until)):""});
   const ad=m.querySelector("#nqadm");if(ad)ad.onclick=()=>{m.remove();adminPanel()};const cc=m.querySelector("#nqcode");if(cc)cc.onclick=()=>{m.remove();addCodeUI()};
+  m.querySelector("#nqhome").onclick=async function(){this.textContent="Sauvegarde…";await push(true);location.replace(location.pathname)};
   m.querySelector("#nqsy").onclick=async function(){this.textContent="…";await push(true);this.textContent="✅ Synchronisé"};
   m.querySelector("#nqout").onclick=async function(){if(!this.dataset.s){this.dataset.s=1;this.textContent="Confirmer ?";setTimeout(()=>{this.dataset.s="";this.textContent="🚪 Se déconnecter"},3000);return}
    this.textContent="Sauvegarde…";await push(true);Object.keys(snap()).forEach(k=>localStorage.removeItem(k));["__nq_sync","__nq_k"].forEach(k=>localStorage.removeItem(k));await auth.signOut();location.replace(location.pathname)}};
@@ -238,7 +264,7 @@ auth.onAuthStateChanged(async u=>{if(!u){if(!started)loginUI();return}if(started
  try{if(!(await getProfile(u))){if(PENDING){try{await saveProfile(u,PENDING)}catch(e){}PENDING=null}if(!(await getProfile(u)))await profileUI(u)}
  }catch(e){}
  let devOk=true;try{devOk=await devCheck(u)}catch(e){}if(!devOk)await devBlockUI(u);
- try{const {html}=await loadApp();window.__NQ_ACCOUNT={email:u.email,push,signOut:()=>auth.signOut()};
+ try{const man=await getKey();const sb=await pickerUI(man);const html=await loadSubject(sb);window.__NQ_SUBJECT=sb.id;window.__NQ_ACCOUNT={email:u.email,push,signOut:()=>auth.signOut()};
   document.open();document.write(html);document.close();
   const ready=()=>{if(!document.body){return setTimeout(ready,50)}accountMenu();lastHash="";push();setInterval(()=>push(),45000)};ready();
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")push()});window.addEventListener("pagehide",()=>push())}
