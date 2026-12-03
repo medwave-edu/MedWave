@@ -1,1 +1,1 @@
-# NeuroWave
+# MedWave
