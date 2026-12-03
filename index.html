@@ -9,7 +9,7 @@ h1{margin:6px 0 2px;font-size:24px;text-align:center}.sub{color:#9aa7c2;font-siz
 .tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1}
 button{font:inherit;cursor:pointer;border-radius:12px;min-height:44px;padding:8px 14px;border:1px solid #2b3956;background:#1f2a42;color:#eef2fb}
 button.on,button.pri{background:#f0647a;border-color:#f0647a;color:#0c111c;font-weight:700}
-input{width:100%;font:inherit;min-height:44px;border-radius:12px;border:1px solid #2b3956;background:#0f1420;color:#eef2fb;padding:0 12px;margin:5px 0}
+input,select{width:100%;font:inherit;min-height:44px;border-radius:12px;border:1px solid #2b3956;background:#0f1420;color:#eef2fb;padding:0 12px;margin:5px 0}
 label{font-size:13px;color:#9aa7c2}.err{color:#ff6b6b;font-size:14px;min-height:20px;margin-top:6px}.ok{color:#2fc48d;font-size:14px}
 .sep{display:flex;align-items:center;gap:8px;color:#9aa7c2;font-size:13px;margin:12px 0}.sep:before,.sep:after{content:"";flex:1;height:1px;background:#2b3956}
 .lnk{background:none;border:0;color:#6db3ff;min-height:0;padding:4px;font-size:14px}
@@ -39,9 +39,23 @@ if(!window.firebase||!FB_CONFIG.apiKey){msg("⚠️ Configuration Firebase manqu
 firebase.initializeApp(FB_CONFIG);const auth=firebase.auth(),db=firebase.firestore();
 const FR={"auth/invalid-email":"Adresse e-mail invalide.","auth/user-not-found":"Aucun compte avec cet e-mail.","auth/wrong-password":"Mot de passe incorrect.","auth/invalid-credential":"E-mail ou mot de passe incorrect.","auth/email-already-in-use":"Un compte existe déjà avec cet e-mail : connecte-toi.","auth/weak-password":"Mot de passe trop court (6 caractères minimum).","auth/too-many-requests":"Trop d'essais. Réessaie dans quelques minutes.","auth/network-request-failed":"Pas de connexion Internet.","auth/popup-closed-by-user":"Fenêtre Google fermée.","auth/unauthorized-domain":"Ce site n'est pas autorisé dans Firebase (Authorized domains)."};
 const ferr=e=>FR[e&&e.code]||("Erreur : "+(e&&e.message||e));
-let mode="in";
+let mode="in",PENDING=null;
+const ANNEES=["1re année","2e année","3e année","4e année","5e année","6e année","7e année","Autre"];
+function PFIELDS(v){v=v||{};return `<div style="display:flex;gap:8px"><div style="flex:1"><label for="pn">Nom</label><input id="pn" autocomplete="family-name" maxlength="60" value="${esc(v.nom||"")}"></div><div style="flex:1"><label for="pp">Prénom</label><input id="pp" autocomplete="given-name" maxlength="60" value="${esc(v.prenom||"")}"></div></div>
+ <div style="display:flex;gap:8px"><div style="flex:1"><label for="pa">Âge</label><input id="pa" type="number" inputmode="numeric" min="10" max="99" value="${esc(v.age||"")}"></div><div style="flex:1.4"><label for="py">Année d'étude</label><select id="py" style="width:100%"><option value="">— choisir —</option>${ANNEES.map(a=>`<option${v.annee===a?" selected":""}>${a}</option>`).join("")}</select></div></div>`}
+function readP(){const nom=$("#pn").value.trim(),prenom=$("#pp").value.trim(),age=parseInt($("#pa").value,10),annee=$("#py").value;
+ if(!nom||!prenom)return {err:"Écris ton nom et ton prénom."};if(!(age>=10&&age<=99))return {err:"Écris un âge valide."};if(!annee)return {err:"Choisis ton année d'étude."};
+ return {p:{nom:nom.slice(0,60),prenom:prenom.slice(0,60),age,annee}}}
+async function getProfile(u){try{const r=await db.doc("profiles/"+u.uid).get();return r.exists?r.data():null}catch(e){return {err:1}}}
+async function saveProfile(u,p){await db.doc("profiles/"+u.uid).set({...p,email:u.email||"",created:firebase.firestore.FieldValue.serverTimestamp()})}
+function profileUI(u){return new Promise(ok=>{msg("Complète ton profil");
+ ui().innerHTML=PFIELDS()+`<button class="pri" id="pg" style="width:100%;margin-top:10px">Continuer</button><div class="err" id="er"></div><button class="lnk" id="so">Se déconnecter</button>`;
+ $("#so").onclick=()=>auth.signOut().then(()=>location.reload());
+ $("#pg").onclick=async()=>{const pv=readP();if(pv.err){$("#er").textContent=pv.err;return}$("#pg").disabled=true;
+  try{await saveProfile(u,pv.p);ok()}catch(x){$("#er").textContent="Erreur : "+(x.code||x.message);$("#pg").disabled=false}}})}
 function loginUI(err){msg("Connecte-toi pour étudier");
  ui().innerHTML=`<div class="tabs"><button class="${mode==="in"?"on":""}" id="tin">Se connecter</button><button class="${mode==="up"?"on":""}" id="tup">Créer un compte</button></div>
+ ${mode==="up"?PFIELDS():""}
  <label for="em">E-mail</label><input id="em" type="email" autocomplete="email" inputmode="email">
  <label for="pw">Mot de passe</label><input id="pw" type="password" autocomplete="${mode==="up"?"new-password":"current-password"}">
  ${mode==="up"?`<label for="pw2">Confirme le mot de passe</label><input id="pw2" type="password" autocomplete="new-password">`:""}
@@ -51,6 +65,7 @@ function loginUI(err){msg("Connecte-toi pour étudier");
  <div class="sep">ou</div><button id="gg" style="width:100%">Continuer avec Google</button>`;
  $("#tin").onclick=()=>{mode="in";loginUI()};$("#tup").onclick=()=>{mode="up";loginUI()};
  const go=async()=>{const e=$("#em").value.trim(),p=$("#pw").value;$("#er").textContent="";
+  if(mode==="up"){const pv=readP();if(pv.err){$("#er").textContent=pv.err;return}PENDING=pv.p}
   if(mode==="up"&&p!==$("#pw2").value){$("#er").textContent="Les deux mots de passe ne sont pas identiques.";return}
   $("#go").disabled=true;try{mode==="up"?await auth.createUserWithEmailAndPassword(e,p):await auth.signInWithEmailAndPassword(e,p)}catch(x){$("#er").textContent=ferr(x);$("#go").disabled=false}};
  $("#go").onclick=go;ui().querySelectorAll("input").forEach(i=>i.onkeydown=k=>{if(k.key==="Enter")go()});
@@ -139,7 +154,7 @@ async function adminPanel(){const w=panel("🛠️ Administration",`
  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label>Nombre <input id="an" type="number" min="1" max="50" value="5" style="${ist};width:80px"></label><label>Jours <input id="ad" type="number" min="1" max="3650" value="30" style="${ist};width:90px"></label><button id="ago" style="${bst};background:#f0647a;color:#0c111c;font-weight:700">Créer</button></div>
  <div id="anew" style="margin-top:8px"></div>
  <div style="font-weight:700;margin:14px 0 6px">📋 Codes existants</div><div id="alist">Chargement…</div>
- <div style="font-weight:700;margin:14px 0 6px">👥 Abonnés</div><div id="asubs">Chargement…</div>
+ <div style="font-weight:700;margin:14px 0 6px">👥 Inscrits et abonnés</div><div id="asubs">Chargement…</div>
  <div style="font-weight:700;margin:14px 0 6px">🔑 Clé d'une nouvelle version</div>
  <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="av" placeholder="version (ex. 42)" style="${ist};width:130px"><input id="ak" placeholder="clé k" style="${ist};flex:1;min-width:200px"><button id="aks" style="${bst}">Installer</button></div><div id="akm" style="font-size:13px;margin-top:4px"></div>`);
  const q=s=>w.querySelector(s);
@@ -148,7 +163,10 @@ async function adminPanel(){const w=panel("🛠️ Administration",`
   `<div style="max-height:260px;overflow:auto;margin-top:6px;font-size:14px">${rows.map(x=>`<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line,#2b3956);padding:5px 0"><code style="font-size:14px;flex:0 0 auto">${x.id}</code><span style="flex:1;opacity:.8">${x.days} j · ${x.used?"✅ utilisé par "+esc(x.usedEmail||"?")+(x.usedAt&&x.usedAt.toDate?" le "+fmt(x.usedAt.toDate()):""):"🟢 libre"}</span>${x.used?"":`<button data-del="${x.id}" style="${bst};padding:2px 8px" aria-label="Supprimer">🗑️</button>`}</div>`).join("")||"Aucun code."}</div>`;
   const cp=q("#acp");if(cp)cp.onclick=()=>{navigator.clipboard.writeText(free.map(x=>x.id).join("\n")).then(()=>cp.textContent="✅ Copié")};
   w.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(!b.dataset.s){b.dataset.s=1;b.textContent="Sûr ?";return}await db.doc("codes/"+b.dataset.del).delete();list()})}catch(e){q("#alist").textContent="Erreur : "+(e.code||e.message)}}
- async function subs(){try{const r=await db.collection("subs").get();const now=new Date();q("#asubs").innerHTML=`<div style="max-height:220px;overflow:auto;font-size:14px">${r.docs.map(d=>{const x=d.data();const st=x.start&&x.start.toDate?x.start.toDate():null;const un=st?new Date(st.getTime()+x.days*86400000):null;return `<div style="border-top:1px solid var(--line,#2b3956);padding:5px 0">${esc(x.email||d.id)} — ${un?(un>now?"🟢 jusqu'au "+fmt(un):"🔴 expiré le "+fmt(un)):"?"}</div>`}).join("")||"Aucun abonné."}</div>`}catch(e){q("#asubs").textContent="Erreur : "+(e.code||e.message)}}
+ async function subs(){try{const [r,pr]=await Promise.all([db.collection("subs").get(),db.collection("profiles").get()]);const now=new Date();const S={};r.docs.forEach(d=>S[d.id]=d.data());const ids=new Set([...pr.docs.map(d=>d.id),...r.docs.map(d=>d.id)]);const P={};pr.docs.forEach(d=>P[d.id]=d.data());
+  const rows=[...ids].map(id=>{const p=P[id]||{},x=S[id];const st=x&&x.start&&x.start.toDate?x.start.toDate():null;const un=st?new Date(st.getTime()+x.days*86400000):null;const name=p.nom?(p.prenom+" "+p.nom):"(profil non rempli)";
+   return {t:un?un.getTime():0,h:`<div style="border-top:1px solid var(--line,#2b3956);padding:5px 0"><b>${esc(name)}</b>${p.age?" · "+esc(p.age)+" ans":""}${p.annee?" · "+esc(p.annee):""}<br><span style="opacity:.8">${esc(p.email||(x&&x.email)||id)}</span> — ${un?(un>now?"🟢 jusqu'au "+fmt(un):"🔴 expiré le "+fmt(un)):"⚪ sans abonnement"}</div>`}}).sort((a,b)=>b.t-a.t);
+  q("#asubs").innerHTML=`<div style="font-size:13px;opacity:.8;margin-bottom:4px">${pr.size} inscrit(s), ${r.docs.filter(d=>{const x=d.data();const st=x.start&&x.start.toDate?x.start.toDate():null;return st&&st.getTime()+x.days*86400000>now}).length} abonnement(s) actif(s)</div><div style="max-height:260px;overflow:auto;font-size:14px">${rows.map(r=>r.h).join("")||"Aucun inscrit."}</div>`}catch(e){q("#asubs").textContent="Erreur : "+(e.code||e.message)}}
  q("#ago").onclick=async()=>{const n=Math.max(1,Math.min(50,+q("#an").value||1)),d=Math.max(1,Math.min(3650,+q("#ad").value||30));const b=db.batch(),ids=[];
   for(let i=0;i<n;i++){const id=newCode();ids.push(id);b.set(db.doc("codes/"+id),{days:d,used:false,created:FV().serverTimestamp()})}
   try{await b.commit();q("#anew").innerHTML=`<div style="background:var(--card2,#1f2a42);border-radius:10px;padding:8px 10px"><div style="font-size:13px;opacity:.8">${n} code(s) de ${d} jours créés :</div><pre style="margin:6px 0;font-size:15px;white-space:pre-wrap">${ids.join("\n")}</pre><button id="acp2" style="${bst}">📋 Copier</button></div>`;q("#acp2").onclick=()=>navigator.clipboard.writeText(ids.join("\n")).then(()=>q("#acp2").textContent="✅ Copié");list()}
@@ -178,6 +196,8 @@ function accountMenu(){const b=document.createElement("button");b.id="nqacc";b.s
 // ---- démarrage ----
 let started=false;
 auth.onAuthStateChanged(async u=>{if(!u){if(!started)loginUI();return}if(started)return;started=true;U=u;
+ try{if(!(await getProfile(u))){if(PENDING){try{await saveProfile(u,PENDING)}catch(e){}PENDING=null}if(!(await getProfile(u)))await profileUI(u)}
+ }catch(e){}
  try{const {html}=await loadApp();window.__NQ_ACCOUNT={email:u.email,push,signOut:()=>auth.signOut()};
   document.open();document.write(html);document.close();
   const ready=()=>{if(!document.body){return setTimeout(ready,50)}accountMenu();lastHash="";push();setInterval(()=>push(),45000)};ready();
