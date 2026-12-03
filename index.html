@@ -91,9 +91,12 @@ function loginUI(err){msg("Connecte-toi pour étudier");
  $("#gg").onclick=async()=>{const pr=new firebase.auth.GoogleAuthProvider();try{await auth.signInWithPopup(pr)}catch(x){if(/popup-blocked|operation-not-supported/.test(x.code||""))auth.signInWithRedirect(pr);else $("#er").textContent=ferr(x)}};
  const fg=$("#fg");if(fg)fg.onclick=async()=>{const e=$("#em").value.trim();if(!e){$("#er").textContent="Écris d'abord ton e-mail.";return}try{await auth.sendPasswordResetEmail(e);$("#er").innerHTML='<span class="ok">E-mail de réinitialisation envoyé.</span>'}catch(x){$("#er").textContent=ferr(x)}}}
 // ---- stockage local chiffré (IndexedDB) ----
-function idb(){return new Promise((ok,ko)=>{const r=indexedDB.open("nq_cache",1);r.onupgradeneeded=()=>r.result.createObjectStore("p");r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
-async function iget(k){try{const d=await idb();return await new Promise(ok=>{const t=d.transaction("p").objectStore("p").get(k);t.onsuccess=()=>ok(t.result);t.onerror=()=>ok(null)})}catch(e){return null}}
-async function iput(k,v){try{const d=await idb();await new Promise(ok=>{const t=d.transaction("p","readwrite");t.objectStore("p").put(v,k);t.oncomplete=ok;t.onerror=ok})}catch(e){}}
+// délai de sécurité : le cache ne doit jamais bloquer l'ouverture d'une matière (mémoire pleine, navigateur lent…)
+const tmo=(p,ms,v)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(v),ms))]);
+let IDBP=null,IDBX=false;
+function idb(){if(!IDBP)IDBP=new Promise((ok,ko)=>{const r=indexedDB.open("nq_cache",1);r.onupgradeneeded=()=>r.result.createObjectStore("p");r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error);r.onblocked=()=>ko(new Error("blocked"))}).catch(e=>{IDBP=null;throw e});if(IDBX)return Promise.reject(new Error("idb off"));return tmo(IDBP,4000,null).then(d=>{if(!d){IDBX=true;throw new Error("idb timeout")}return d})}
+async function iget(k){try{const d=await idb();return await tmo(new Promise(ok=>{const t=d.transaction("p");const q=t.objectStore("p").get(k);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null);t.onabort=()=>ok(null)}),5000,null)}catch(e){return null}}
+async function iput(k,v){try{const d=await idb();await tmo(new Promise(ok=>{const t=d.transaction("p","readwrite");t.objectStore("p").put(v,k);t.oncomplete=()=>ok(true);t.onerror=()=>ok(false);t.onabort=()=>ok(false)}),5000,false)}catch(e){}}
 async function iclean(keep){try{const d=await idb();const s=d.transaction("p","readwrite").objectStore("p");const r=s.getAllKeys();r.onsuccess=()=>r.result.forEach(k=>{if(!keep.some(p=>String(k).startsWith(p)))s.delete(k)})}catch(e){}}
 const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 function b64e(u){let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
@@ -153,7 +156,7 @@ function pickerUI(man){return new Promise(ok=>{let P={y:5,s:1};try{P=Object.assi
   <div class="pk-acts">${isAdmin()?`<button id="pkadm">🛠️ Administration</button>`:`<button id="pkcode">🎟️ Mon accès</button>`}<button id="pkout">🚪 Se déconnecter</button></div>`;
   ui().querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{P.y=+b.dataset.y;if(!cnt(P.y,P.s)&&cnt(P.y,P.s===1?2:1))P.s=P.s===1?2:1;draw()});
   ui().querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{P.s=+b.dataset.s;draw()});
-  ui().querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{P.last=b.dataset.id;localStorage.setItem("__nq_pick",JSON.stringify(P));ok(man.subjects.find(x=>x.id===b.dataset.id))});
+  ui().querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{try{history.pushState({nq:"top"},"")}catch(e){}P.last=b.dataset.id;localStorage.setItem("__nq_pick",JSON.stringify(P));ok(man.subjects.find(x=>x.id===b.dataset.id))});
   const a=$("#pkadm");if(a)a.onclick=()=>adminPanel();const c=$("#pkcode");if(c)c.onclick=()=>addCodeUI();
   $("#pkout").onclick=async function(){if(!this.dataset.s){this.dataset.s=1;this.textContent="Confirmer ?";return}this.textContent="Sauvegarde…";await push(true);Object.keys(snap()).forEach(k=>localStorage.removeItem(k));["__nq_sync","__nq_k"].forEach(k=>localStorage.removeItem(k));await auth.signOut();location.replace(location.pathname)}};
  draw()})}
@@ -290,9 +293,11 @@ function backNav(){const g=s=>{try{return (0,eval)(s)}catch(e){return undefined}
  const toLib=()=>{if(g('typeof go==="function"&&(typeof SCREEN==="string"||typeof CUR==="string")')){g('go("library")');return}
   const t=document.createElement("i");t.id="tolib";t.style.display="none";document.body.appendChild(t);t.click();t.remove()};
  const close=()=>{const m=document.querySelector("#nqaccm,#mmSheet");if(m){m.remove();return true}const c=[...document.querySelectorAll('[data-a="closemodal"]')].find(x=>x.offsetParent!==null);if(c){c.click();return true}return false};
- const arm=()=>history.pushState({nq:"top"},"");
- history.replaceState({nq:"base"},"");arm();
- window.addEventListener("popstate",async e=>{if(e.state&&e.state.nq==="top")return;
+ // Chrome mobile ignore les étapes d'historique ajoutées sans geste de l'utilisateur :
+ // on en ajoute donc pendant chaque toucher/clic (jusqu’à 6 d’avance).
+ let depth=(history.state&&history.state.nq==="top")?1:0;const arm=()=>{try{while(depth<6){history.pushState({nq:"top"},"");depth++}}catch(x){}};
+ ["click","keydown","touchend","pointerup"].forEach(t=>document.addEventListener(t,()=>{if(depth<6)arm()},true));
+ window.addEventListener("popstate",async e=>{depth=Math.max(0,depth-1);
   if(close()){arm();return}
   if(atRoot()){const h=document.getElementById("nqback");if(h)h.innerHTML="⏳ <span>Sauvegarde…</span>";try{await push(true)}catch(x){}location.replace(location.pathname);return}
   const b=[...document.querySelectorAll(BK)].find(vis);
