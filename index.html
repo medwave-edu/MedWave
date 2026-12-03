@@ -28,7 +28,9 @@ label{font-size:13px;color:#9aa7c2}.err{color:#ff6b6b;font-size:14px;min-height:
 // ====== À REMPLIR : colle ici le bloc firebaseConfig de ta console Firebase ======
 const FB_CONFIG = {apiKey:"AIzaSyBDXaEiw1zopElBNfq6ihHpwWVVRVjIeaQ",authDomain:"neuroquest-4f66f.firebaseapp.com",projectId:"neuroquest-4f66f",storageBucket:"neuroquest-4f66f.firebasestorage.app",messagingSenderId:"438603243977",appId:"1:438603243977:web:ebd60499d80b738781c818"};
 // Texte affiché aux personnes sans abonnement (comment obtenir un code) :
-const CONTACT = "Contacte l'administrateur de NeuroQuest pour recevoir ton code d'accès.";
+const CONTACT = "Pour acheter un code d'accès, contacte l'administrateur au 76088907 (WhatsApp).";
+const MAXDEV = 2; // appareils autorisés par compte
+const DEV_MSG = "Ton compte ne peut être utilisé que sur 2 appareils. Pour utiliser un nouvel appareil, contacte l'administrateur au 76088907 pour acheter un code « nouvel appareil ».";
 const ADMIN_EMAIL = "mawassihassan202003@gmail.com";
 // ===============================================================================
 (function(){
@@ -129,6 +131,29 @@ async function redeem(code){code=String(code||"").trim().toUpperCase().replace(/
  b.set(sref,active?{start:s0.raw.start,days:s0.raw.days+cd.days,code,email:U.email||""}:{start:FV().serverTimestamp(),days:cd.days,code,email:U.email||""});
  try{await b.commit()}catch(e){throw new Error("Activation refusée ("+(e.code||e.message)+"). Le code est peut-être déjà utilisé.")}
  return cd.days}
+
+// ---- limite d'appareils ----
+function devId(){let d=localStorage.getItem("__nq_dev");if(!d){const r=crypto.getRandomValues(new Uint8Array(12));d="d"+[...r].map(x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("__nq_dev",d)}return d}
+function devLabel(){const u=navigator.userAgent;const os=/Android/.test(u)?"Android":/iPhone|iPad|iPod/.test(u)?"iPhone/iPad":/Windows/.test(u)?"Windows":/Mac OS/.test(u)?"Mac":/Linux/.test(u)?"Linux":"Appareil";
+ const br=/Edg\//.test(u)?"Edge":/OPR\//.test(u)?"Opera":/Chrome\//.test(u)?"Chrome":/Firefox\//.test(u)?"Firefox":/Safari\//.test(u)?"Safari":"navigateur";return os+" · "+br}
+const tEnd=t=>{const st=t.start&&t.start.toDate?t.start.toDate():null;return st?new Date(st.getTime()+t.days*86400000):null};
+async function devCheck(u){if(isAdmin())return true;const id=devId(),ref=db.doc("devices/"+u.uid);let d;
+ try{const r=await ref.get();d=r.exists?r.data():null}catch(e){return true}
+ if(d&&d.unlimited)return true;const perm=Array.isArray(d&&d.perm)?d.perm:[];if(perm.includes(id))return true;
+ try{const t=await db.doc("devices/"+u.uid+"/temp/"+id).get();if(t.exists){const e=tEnd(t.data());if(e&&e>new Date())return true}}catch(e){}
+ if(perm.length<MAXDEV){const info=Object.assign({},(d&&d.info)||{});info[id]=devLabel().slice(0,40);
+  try{if(d)await ref.update({perm:[...perm,id],info});else await ref.set({perm:[id],info});return true}catch(e){}}
+ return false}
+async function redeemDev(code){code=String(code||"").trim().toUpperCase().replace(/\s+/g,"");if(code.length<6)throw new Error("Code trop court.");
+ const cref=db.doc("dcodes/"+code);let c;try{c=await cref.get()}catch(e){throw new Error("Vérifie ta connexion Internet.")}
+ if(!c.exists)throw new Error("Ce code « nouvel appareil » n'existe pas.");const cd=c.data();if(cd.used)throw new Error("Ce code a déjà été utilisé.");
+ const b=db.batch();b.update(cref,{used:true,usedBy:U.uid,usedEmail:U.email||"",usedAt:FV().serverTimestamp()});
+ b.set(db.doc("devices/"+U.uid+"/temp/"+devId()),{start:FV().serverTimestamp(),days:cd.days,code,label:devLabel().slice(0,40)});
+ try{await b.commit()}catch(e){throw new Error("Activation refusée ("+(e.code||e.message)+").")}return cd.days}
+function devBlockUI(u){return new Promise(ok=>{msg("📱 Limite d'appareils atteinte");
+ ui().innerHTML=`<p style="margin-top:0">${esc(DEV_MSG)}</p><label for="dc">Code « nouvel appareil »</label><input id="dc" autocomplete="off" placeholder="AP-XXXX-XXXX" style="text-transform:uppercase"><button class="pri" id="dg" style="width:100%;margin-top:10px">Activer cet appareil</button><div class="err" id="er"></div><button class="lnk" id="so">Se déconnecter</button>`;
+ $("#so").onclick=()=>auth.signOut().then(()=>location.reload());
+ $("#dg").onclick=async()=>{$("#er").textContent="Vérification…";$("#dg").disabled=true;try{const n=await redeemDev($("#dc").value);$("#er").innerHTML='<span class="ok">✅ Appareil autorisé pour '+n+' jours. Ouverture…</span>';setTimeout(ok,700)}catch(x){$("#er").textContent="❌ "+x.message;$("#dg").disabled=false}}})}
 function paywall(u){U=u;msg("🔒 Abonnement nécessaire");
  ui().innerHTML=`<p style="text-align:center;margin-top:0">Bonjour <b>${esc(u.email||"")}</b> ! Pour étudier sur NeuroQuest, il faut un <b>code d'accès</b>.</p>
  <div style="background:#1f2a42;border:1px solid #2b3956;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px">💬 ${esc(CONTACT)}</div>
@@ -153,6 +178,10 @@ async function adminPanel(){const w=panel("🛠️ Administration",`
  <div style="font-weight:700;margin:6px 0">🎟️ Créer des codes d'accès</div>
  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label>Nombre <input id="an" type="number" min="1" max="50" value="5" style="${ist};width:80px"></label><label>Jours <input id="ad" type="number" min="1" max="3650" value="30" style="${ist};width:90px"></label><button id="ago" style="${bst};background:#f0647a;color:#0c111c;font-weight:700">Créer</button></div>
  <div id="anew" style="margin-top:8px"></div>
+ <div style="font-weight:700;margin:14px 0 6px">📱 Codes « nouvel appareil »</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label>Nombre <input id="dn" type="number" min="1" max="50" value="1" style="${ist};width:80px"></label><label>Jours <input id="dd" type="number" min="1" max="3650" value="30" style="${ist};width:90px"></label><button id="dgo" style="${bst};background:#f0647a;color:#0c111c;font-weight:700">Créer</button></div>
+ <div style="font-size:12px;opacity:.75;margin-top:4px">Le code autorise 1 appareil en plus pendant ce nombre de jours (3650 = pratiquement permanent).</div>
+ <div id="dnew" style="margin-top:8px"></div><div id="dlist" style="margin-top:6px"></div>
  <div style="font-weight:700;margin:14px 0 6px">📋 Codes existants</div><div id="alist">Chargement…</div>
  <div style="font-weight:700;margin:14px 0 6px">👥 Inscrits et abonnés</div><div id="asubs">Chargement…</div>
  <div style="font-weight:700;margin:14px 0 6px">🔑 Clé d'une nouvelle version</div>
@@ -163,16 +192,26 @@ async function adminPanel(){const w=panel("🛠️ Administration",`
   `<div style="max-height:260px;overflow:auto;margin-top:6px;font-size:14px">${rows.map(x=>`<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line,#2b3956);padding:5px 0"><code style="font-size:14px;flex:0 0 auto">${x.id}</code><span style="flex:1;opacity:.8">${x.days} j · ${x.used?"✅ utilisé par "+esc(x.usedEmail||"?")+(x.usedAt&&x.usedAt.toDate?" le "+fmt(x.usedAt.toDate()):""):"🟢 libre"}</span>${x.used?"":`<button data-del="${x.id}" style="${bst};padding:2px 8px" aria-label="Supprimer">🗑️</button>`}</div>`).join("")||"Aucun code."}</div>`;
   const cp=q("#acp");if(cp)cp.onclick=()=>{navigator.clipboard.writeText(free.map(x=>x.id).join("\n")).then(()=>cp.textContent="✅ Copié")};
   w.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(!b.dataset.s){b.dataset.s=1;b.textContent="Sûr ?";return}await db.doc("codes/"+b.dataset.del).delete();list()})}catch(e){q("#alist").textContent="Erreur : "+(e.code||e.message)}}
- async function subs(){try{const [r,pr]=await Promise.all([db.collection("subs").get(),db.collection("profiles").get()]);const now=new Date();const S={};r.docs.forEach(d=>S[d.id]=d.data());const ids=new Set([...pr.docs.map(d=>d.id),...r.docs.map(d=>d.id)]);const P={};pr.docs.forEach(d=>P[d.id]=d.data());
+ async function subs(){try{const [r,pr,dv]=await Promise.all([db.collection("subs").get(),db.collection("profiles").get(),db.collection("devices").get()]);const DV={};dv.docs.forEach(d=>DV[d.id]=d.data());
+  const devRow=(id,d)=>{d=d||{};const perm=d.perm||[];const info=d.info||{};return `<span style="font-size:13px">📱 ${d.unlimited?"illimité":perm.length+"/"+MAXDEV}${perm.length?" ("+perm.map(p=>esc(info[p]||"?")).join(", ")+")":""}</span> <button data-unl="${id}" data-v="${d.unlimited?0:1}" style="${bst};padding:2px 8px;font-size:12px">${d.unlimited?"Limiter à "+MAXDEV:"♾️ Illimité"}</button> <button data-rst="${id}" style="${bst};padding:2px 8px;font-size:12px">🔄 Réinitialiser</button>`};
+  const now=new Date();const S={};r.docs.forEach(d=>S[d.id]=d.data());const ids=new Set([...pr.docs.map(d=>d.id),...r.docs.map(d=>d.id)]);const P={};pr.docs.forEach(d=>P[d.id]=d.data());
   const rows=[...ids].map(id=>{const p=P[id]||{},x=S[id];const st=x&&x.start&&x.start.toDate?x.start.toDate():null;const un=st?new Date(st.getTime()+x.days*86400000):null;const name=p.nom?(p.prenom+" "+p.nom):"(profil non rempli)";
-   return {t:un?un.getTime():0,h:`<div style="border-top:1px solid var(--line,#2b3956);padding:5px 0"><b>${esc(name)}</b>${p.age?" · "+esc(p.age)+" ans":""}${p.annee?" · "+esc(p.annee):""}<br><span style="opacity:.8">${esc(p.email||(x&&x.email)||id)}</span> — ${un?(un>now?"🟢 jusqu'au "+fmt(un):"🔴 expiré le "+fmt(un)):"⚪ sans abonnement"}</div>`}}).sort((a,b)=>b.t-a.t);
-  q("#asubs").innerHTML=`<div style="font-size:13px;opacity:.8;margin-bottom:4px">${pr.size} inscrit(s), ${r.docs.filter(d=>{const x=d.data();const st=x.start&&x.start.toDate?x.start.toDate():null;return st&&st.getTime()+x.days*86400000>now}).length} abonnement(s) actif(s)</div><div style="max-height:260px;overflow:auto;font-size:14px">${rows.map(r=>r.h).join("")||"Aucun inscrit."}</div>`}catch(e){q("#asubs").textContent="Erreur : "+(e.code||e.message)}}
+   return {t:un?un.getTime():0,h:`<div style="border-top:1px solid var(--line,#2b3956);padding:5px 0"><b>${esc(name)}</b>${p.age?" · "+esc(p.age)+" ans":""}${p.annee?" · "+esc(p.annee):""}<br><span style="opacity:.8">${esc(p.email||(x&&x.email)||id)}</span> — ${un?(un>now?"🟢 jusqu'au "+fmt(un):"🔴 expiré le "+fmt(un)):"⚪ sans abonnement"}<br>${devRow(id,DV[id])}</div>`}}).sort((a,b)=>b.t-a.t);
+  q("#asubs").innerHTML=`<div style="font-size:13px;opacity:.8;margin-bottom:4px">${pr.size} inscrit(s), ${r.docs.filter(d=>{const x=d.data();const st=x.start&&x.start.toDate?x.start.toDate():null;return st&&st.getTime()+x.days*86400000>now}).length} abonnement(s) actif(s)</div><div style="max-height:260px;overflow:auto;font-size:14px">${rows.map(r=>r.h).join("")||"Aucun inscrit."}</div>`;
+  w.querySelectorAll("[data-unl]").forEach(b=>b.onclick=async()=>{try{await db.doc("devices/"+b.dataset.unl).set({unlimited:b.dataset.v==="1"},{merge:true});subs()}catch(e){alert(e.code||e.message)}});
+  w.querySelectorAll("[data-rst]").forEach(b=>b.onclick=async()=>{if(!b.dataset.s){b.dataset.s=1;b.textContent="Sûr ?";return}try{const id=b.dataset.rst;const t=await db.collection("devices/"+id+"/temp").get();const bb=db.batch();t.docs.forEach(x=>bb.delete(x.ref));bb.set(db.doc("devices/"+id),{perm:[],info:{}},{merge:true});await bb.commit();subs()}catch(e){alert(e.code||e.message)}})}catch(e){q("#asubs").textContent="Erreur : "+(e.code||e.message)}}
  q("#ago").onclick=async()=>{const n=Math.max(1,Math.min(50,+q("#an").value||1)),d=Math.max(1,Math.min(3650,+q("#ad").value||30));const b=db.batch(),ids=[];
   for(let i=0;i<n;i++){const id=newCode();ids.push(id);b.set(db.doc("codes/"+id),{days:d,used:false,created:FV().serverTimestamp()})}
   try{await b.commit();q("#anew").innerHTML=`<div style="background:var(--card2,#1f2a42);border-radius:10px;padding:8px 10px"><div style="font-size:13px;opacity:.8">${n} code(s) de ${d} jours créés :</div><pre style="margin:6px 0;font-size:15px;white-space:pre-wrap">${ids.join("\n")}</pre><button id="acp2" style="${bst}">📋 Copier</button></div>`;q("#acp2").onclick=()=>navigator.clipboard.writeText(ids.join("\n")).then(()=>q("#acp2").textContent="✅ Copié");list()}
   catch(e){q("#anew").textContent="Erreur : "+(e.code||e.message)}};
+ async function dlist(){try{const r=await db.collection("dcodes").orderBy("created","desc").limit(100).get();const rows=r.docs.map(d=>({id:d.id,...d.data()}));const free=rows.filter(x=>!x.used);
+  q("#dlist").innerHTML=rows.length?`<div style="max-height:160px;overflow:auto;font-size:14px">${rows.map(x=>`<div style="border-top:1px solid var(--line,#2b3956);padding:4px 0"><code>${x.id}</code> · ${x.days} j · ${x.used?"✅ utilisé par "+esc(x.usedEmail||"?"):"🟢 libre"}</div>`).join("")}</div>`:"";}catch(e){q("#dlist").textContent="Erreur : "+(e.code||e.message)}}
+ q("#dgo").onclick=async()=>{const n=Math.max(1,Math.min(50,+q("#dn").value||1)),d=Math.max(1,Math.min(3650,+q("#dd").value||30));const b=db.batch(),ids=[];
+  for(let i=0;i<n;i++){const id=newCode().replace(/^NQ-/,"AP-");ids.push(id);b.set(db.doc("dcodes/"+id),{days:d,used:false,created:FV().serverTimestamp()})}
+  try{await b.commit();q("#dnew").innerHTML=`<div style="background:var(--card2,#1f2a42);border-radius:10px;padding:8px 10px"><div style="font-size:13px;opacity:.8">${n} code(s) appareil de ${d} jours :</div><pre style="margin:6px 0;font-size:15px;white-space:pre-wrap">${ids.join("\n")}</pre><button id="dcp" style="${bst}">📋 Copier</button></div>`;q("#dcp").onclick=()=>navigator.clipboard.writeText(ids.join("\n")).then(()=>q("#dcp").textContent="✅ Copié");dlist()}
+  catch(e){q("#dnew").textContent="Erreur : "+(e.code||e.message)}};
  q("#aks").onclick=async()=>{const v=q("#av").value.trim(),k=q("#ak").value.trim();if(!v||k.length<40){q("#akm").textContent="Version et clé obligatoires.";return}try{await db.doc("config/app").set({v,k});q("#akm").textContent="✅ Clé de la version "+v+" installée."}catch(e){q("#akm").textContent="Erreur : "+(e.code||e.message)}};
- list();subs()}
+ list();subs();dlist()}
 async function addCodeUI(){const w=panel("🎟️ Ajouter un code d'accès",`<p style="margin-top:0;font-size:14px">${esc(CONTACT)}</p><input id="pc2" autocomplete="off" placeholder="NQ-XXXX-XXXX" style="${ist};width:100%;text-transform:uppercase"><button id="pg2" style="${bst};width:100%;margin-top:8px;background:#f0647a;color:#0c111c;font-weight:700">Activer</button><div id="pm2" style="margin-top:6px;font-size:14px"></div>`);
  w.querySelector("#pg2").onclick=async()=>{const m=w.querySelector("#pm2");m.textContent="Vérification…";try{const d=await redeem(w.querySelector("#pc2").value);const s=await mySub();m.textContent="✅ +"+d+" jours. Accès jusqu'au "+fmt(s&&s.until)}catch(e){m.textContent="❌ "+e.message}}}
 // ---- menu compte dans l'appli ----
@@ -198,6 +237,7 @@ let started=false;
 auth.onAuthStateChanged(async u=>{if(!u){if(!started)loginUI();return}if(started)return;started=true;U=u;
  try{if(!(await getProfile(u))){if(PENDING){try{await saveProfile(u,PENDING)}catch(e){}PENDING=null}if(!(await getProfile(u)))await profileUI(u)}
  }catch(e){}
+ let devOk=true;try{devOk=await devCheck(u)}catch(e){}if(!devOk)await devBlockUI(u);
  try{const {html}=await loadApp();window.__NQ_ACCOUNT={email:u.email,push,signOut:()=>auth.signOut()};
   document.open();document.write(html);document.close();
   const ready=()=>{if(!document.body){return setTimeout(ready,50)}accountMenu();lastHash="";push();setInterval(()=>push(),45000)};ready();
