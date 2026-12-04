@@ -129,6 +129,8 @@ const CONTACT = "Pour acheter un code d'accès, contacte l'administrateur au 760
 const MAXDEV = 2; // appareils autorisés par compte
 const DEV_MSG = "Ton compte ne peut être utilisé que sur 2 appareils. Pour utiliser un nouvel appareil, contacte l'administrateur au 76088907 pour acheter un code « nouvel appareil ».";
 const ADMIN_EMAIL = "mawassihassan202003@gmail.com";
+// Confirmation de l'e-mail obligatoire pour les comptes (e-mail + mot de passe) créés à partir de cette date :
+const VERIF_DEPUIS = "2026-12-05";
 // ===============================================================================
 (function(){
 const $=s=>document.querySelector(s),ui=()=>$("#ui"),msg=t=>{const m=$("#msg");if(m)m.innerHTML=t};
@@ -141,10 +143,15 @@ const ferr=e=>FR[e&&e.code]||("Erreur : "+(e&&e.message||e));
 let mode="in",PENDING=null;
 const ANNEES=["1re année","2e année","3e année","4e année","5e année","6e année","7e année","Autre"];
 function PFIELDS(v){v=v||{};return `<div style="display:flex;gap:8px"><div style="flex:1"><label for="pn">Nom</label><input id="pn" autocomplete="family-name" maxlength="60" value="${esc(v.nom||"")}"></div><div style="flex:1"><label for="pp">Prénom</label><input id="pp" autocomplete="given-name" maxlength="60" value="${esc(v.prenom||"")}"></div></div>
- <div style="display:flex;gap:8px"><div style="flex:1"><label for="pa">Âge</label><input id="pa" type="number" inputmode="numeric" min="10" max="99" value="${esc(v.age||"")}"></div><div style="flex:1.4"><label for="py">Année d'étude</label><select id="py" style="width:100%"><option value="">— choisir —</option>${ANNEES.map(a=>`<option${v.annee===a?" selected":""}>${a}</option>`).join("")}</select></div></div>`}
+ <div style="display:flex;gap:8px"><div style="flex:1"><label for="pa">Âge</label><input id="pa" type="number" inputmode="numeric" min="10" max="99" value="${esc(v.age||"")}"></div><div style="flex:1.4"><label for="py">Année d'étude</label><select id="py" style="width:100%"><option value="">— choisir —</option>${ANNEES.map(a=>`<option${v.annee===a?" selected":""}>${a}</option>`).join("")}</select></div></div>${TELF(v.tel)}`}
+const INDIC=[["+961","🇱🇧 +961"],["+33","🇫🇷 +33"],["+1","🇺🇸 +1"],["+971","🇦🇪 +971"],["+966","🇸🇦 +966"],["+974","🇶🇦 +974"],["+965","🇰🇼 +965"],["+963","🇸🇾 +963"],["+962","🇯🇴 +962"],["+20","🇪🇬 +20"],["+90","🇹🇷 +90"],["+49","🇩🇪 +49"],["+44","🇬🇧 +44"]];
+function TELF(v){v=v||"";const m=INDIC.find(x=>v.startsWith(x[0]))||INDIC[0];const num=v.startsWith(m[0])?v.slice(m[0].length):"";
+ return `<label for="pt">Téléphone (WhatsApp)</label><div style="display:flex;gap:8px"><select id="pc" style="flex:0 0 112px">${INDIC.map(x=>`<option value="${x[0]}"${x[0]===m[0]?" selected":""}>${x[1]}</option>`).join("")}</select><input id="pt" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" placeholder="76 123 456" value="${esc(num)}" style="flex:1"></div>`}
+function readTel(){const cc=$("#pc").value,ccd=cc.replace("+","");let d=String($("#pt").value||"").replace(/\D/g,"").replace(/^0+/,"");if(d.startsWith(ccd)&&d.length-ccd.length>=6)d=d.slice(ccd.length).replace(/^0+/,"");if(d.length<6||d.length>12)return {err:"Écris un numéro de téléphone valide."};return {tel:cc+d}}
 function readP(){const nom=$("#pn").value.trim(),prenom=$("#pp").value.trim(),age=parseInt($("#pa").value,10),annee=$("#py").value;
  if(!nom||!prenom)return {err:"Écris ton nom et ton prénom."};if(!(age>=10&&age<=99))return {err:"Écris un âge valide."};if(!annee)return {err:"Choisis ton année d'étude."};
- return {p:{nom:nom.slice(0,60),prenom:prenom.slice(0,60),age,annee}}}
+ const t=readTel();if(t.err)return {err:t.err};
+ return {p:{nom:nom.slice(0,60),prenom:prenom.slice(0,60),age,annee,tel:t.tel}}}
 async function getProfile(u){try{const r=await db.doc("profiles/"+u.uid).get();return r.exists?r.data():null}catch(e){return {err:1}}}
 async function saveProfile(u,p){await db.doc("profiles/"+u.uid).set({...p,email:u.email||"",created:firebase.firestore.FieldValue.serverTimestamp()})}
 function profileUI(u){return new Promise(ok=>{msg("Complète ton profil");
@@ -152,6 +159,27 @@ function profileUI(u){return new Promise(ok=>{msg("Complète ton profil");
  $("#so").onclick=()=>auth.signOut().then(()=>location.reload());
  $("#pg").onclick=async()=>{const pv=readP();if(pv.err){$("#er").textContent=pv.err;return}$("#pg").disabled=true;
   try{await saveProfile(u,pv.p);ok()}catch(x){$("#er").textContent="Erreur : "+(x.code||x.message);$("#pg").disabled=false}}})}
+function phoneUI(u){return new Promise(ok=>{msg("📞 Ajoute ton numéro de téléphone");
+ ui().innerHTML=`<p style="margin-top:0;font-size:15px">Une seule fois : il permet à l'administrateur de te contacter (code d'accès, problème de compte).</p>${TELF()}<button class="pri" id="tg" style="width:100%;margin-top:10px">Continuer</button><div class="err" id="er"></div><button class="lnk" id="so">Se déconnecter</button>`;
+ $("#so").onclick=()=>auth.signOut().then(()=>location.reload());
+ $("#tg").onclick=async()=>{const t=readTel();if(t.err){$("#er").textContent=t.err;return}$("#tg").disabled=true;try{await db.doc("profiles/"+u.uid).set({tel:t.tel},{merge:true});ok()}catch(x){if(/permission/.test(x.code||"")){ok();return}$("#er").textContent="Erreur : "+(x.code||x.message);$("#tg").disabled=false}}})}
+const needVerify=u=>!u.emailVerified&&(u.providerData||[]).some(p=>p.providerId==="password")&&new Date(u.metadata&&u.metadata.creationTime||0)>=new Date(VERIF_DEPUIS);
+function verifyUI(u){return new Promise(ok=>{let next=0,done=false;
+ msg("📧 Confirme ton adresse e-mail");
+ ui().innerHTML=`<p style="margin-top:0">Un lien de confirmation a été envoyé à <b>${esc(u.email)}</b>. Ouvre l'e-mail, clique sur le lien, puis reviens ici.</p><button class="pri" id="vok" style="width:100%">J'ai cliqué sur le lien</button><button id="vre" style="width:100%;margin-top:8px">Renvoyer l'e-mail</button><div class="err" id="vm"></div><button class="lnk" id="vso">Se déconnecter</button>`;
+ const vm=t=>{const e=$("#vm");if(e)e.innerHTML=t};
+ const send=async()=>{auth.languageCode="fr";next=Date.now()+60000;
+  try{try{await u.sendEmailVerification({url:location.origin+location.pathname})}catch(x){if(/continue-uri|domain/.test(x.code||""))await u.sendEmailVerification();else throw x}
+   localStorage.setItem("__nq_vsent",u.uid);vm(`<span class="ok">E-mail envoyé à ${esc(u.email)}. Regarde aussi dans les courriers indésirables (spam).</span>`)}
+  catch(x){vm(esc(x.code==="auth/too-many-requests"?"Trop d'envois : attends quelques minutes puis réessaie.":ferr(x)))}};
+ const check=async(quiet)=>{try{await u.reload();const c=auth.currentUser;if(c&&c.emailVerified&&!done){done=true;document.removeEventListener("visibilitychange",vis);await c.getIdToken(true);ok();return true}}catch(x){if(!quiet)vm(esc(ferr(x)))}if(!quiet)vm("Pas encore confirmé : clique sur le lien reçu par e-mail (regarde aussi les spams).");return false};
+ const vis=()=>{if(document.visibilityState==="visible")check(true)};document.addEventListener("visibilitychange",vis);
+ $("#vok").onclick=()=>check(false);
+ $("#vre").onclick=()=>{if(Date.now()<next){vm("Attends une minute avant de renvoyer l'e-mail.");return}send()};
+ $("#vso").onclick=()=>auth.signOut().then(()=>location.reload());
+ if(localStorage.getItem("__nq_vsent")!==u.uid)send();else vm('<span class="ok">Un e-mail t\'a déjà été envoyé. Touche « Renvoyer » si tu ne le trouves pas.</span>')})}
+function bannedUI(){msg("🚫 Compte supprimé");ui().innerHTML=`<p style="margin-top:0">Ce compte a été supprimé par l'administrateur.</p><p style="font-size:14px">${esc(CONTACT)}</p><button class="pri" id="bso" style="width:100%">Se déconnecter</button>`;$("#bso").onclick=()=>auth.signOut().then(()=>location.reload());return new Promise(()=>{})}
+function seen(u){try{localStorage.setItem("__nq_seen",String(Date.now()));db.doc("profiles/"+u.uid).set({lastSeen:firebase.firestore.FieldValue.serverTimestamp(),lastDev:devLabel().slice(0,40)},{merge:true}).catch(()=>{})}catch(e){}}
 function loginUI(err){msg("Connecte-toi pour étudier");
  ui().innerHTML=`<div class="tabs"><button class="${mode==="in"?"on":""}" id="tin">Se connecter</button><button class="${mode==="up"?"on":""}" id="tup">Créer un compte</button></div>
  ${mode==="up"?PFIELDS():""}
@@ -186,7 +214,7 @@ async function gunz(o){if(!o.z)return decodeURIComponent(escape(atob(o.d)));retu
 let U=null,lastHash="",syncing=false;
 function snap(){const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(APPK.test(k))o[k]=localStorage.getItem(k)}return o}
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0)+":"+s.length}
-async function push(force){if(!U||syncing)return;const js=JSON.stringify(snap()),h=hash(js);if(!force&&h===lastHash)return;syncing=true;
+async function push(force){if(U&&Date.now()-(+localStorage.getItem("__nq_seen")||0)>1800000)seen(U);if(!U||syncing)return;const js=JSON.stringify(snap()),h=hash(js);if(!force&&h===lastHash)return;syncing=true;
  try{const g=await gz(js),CH=700000,parts=[];for(let i=0;i<g.d.length;i+=CH)parts.push(g.d.slice(i,i+CH));const t=Date.now();
   const ref=db.doc("users/"+U.uid);const old=await ref.get().catch(()=>null);const on=old&&old.exists?(old.data().n||0):0;
   const b=db.batch();parts.forEach((p,i)=>b.set(db.doc("users/"+U.uid+"/p/"+i),{d:p}));for(let i=parts.length;i<on;i++)b.delete(db.doc("users/"+U.uid+"/p/"+i));
@@ -254,7 +282,8 @@ function pickerUI(man){return new Promise(done=>{
  const XP={};man.subjects.forEach(x=>XP[x.id]=sxp(x));
  const sum=(y,s)=>man.subjects.filter(x=>(!y||x.y===y)&&(!s||x.s===s)).reduce((a,x)=>a+XP[x.id],0);
  const lib=document.createElement("div");lib.id="lib";document.body.appendChild(lib);
- lib.innerHTML=`<header class="lb-top"><img src="logo.webp" alt="MedWave"><div class="lb-acts"><div class="lb-med" title="Toutes tes matières additionnées"><i id="lbgl"></i><div><small>Niveau global</small><b id="lbgx"></b></div></div>${isAdmin()?`<button id="pkadm">🛠️ Administration</button>`:`<button id="pkcode">🎟️ Mon accès</button>`}<button id="pkout">🚪 Se déconnecter</button></div></header>
+ lib.innerHTML=`<header class="lb-top"><img src="logo.webp" alt="MedWave"><div class="lb-acts"><div class="lb-med" title="Toutes tes matières additionnées"><i id="lbgl"></i><div><small>Niveau global</small><b id="lbgx"></b></div></div>${isAdmin()?`<button id="pkadm">🛠️ Administration</button>`:`<button id="pkcode">🎟️ Mon accès</button>`}<button id="lbbell" aria-label="Annonces" style="position:relative">🔔<i id="lbbn" style="display:none;position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#e74c3c;color:#fff;font-size:11px;font-style:normal;line-height:18px;padding:0 4px"></i></button><button id="pkout">🚪 Se déconnecter</button></div></header>
+ <div id="lbann"></div>
  <nav class="lb-years" id="lbyears" aria-label="Choisir l'année"></nav>
  <main class="lb-case"><h1 class="lb-crown" id="lbcrown"></h1><div id="lbshelves"></div></main>
  <div class="lb-tip" id="lbtip"></div><div class="lb-veil" id="lbveil"></div>
@@ -338,7 +367,14 @@ function pickerUI(man){return new Promise(done=>{
   defTheme(x);removeEventListener("popstate",onPop);removeEventListener("keydown",onKey);
   lib.remove();document.body.classList.remove("libmode");box.style.display="";if(foot)foot.style.display="";
   done(x)};
- fly.style.transform="translate3d(-9999px,0,0)";years();shelves()})}
+ fly.style.transform="translate3d(-9999px,0,0)";years();shelves();annonces()})}
+// ---- annonces de l'administrateur ----
+async function annonces(){let L=[];try{const r=await db.collection("annonces").orderBy("at","desc").limit(15).get();L=r.docs.map(d=>{const x=d.data();return {id:d.id,t:x.t||"",at:x.at&&x.at.toDate?x.at.toDate():null}})}catch(e){}
+ const seenT=+localStorage.getItem("__nq_ann")||0,nw=L.filter(x=>x.at&&x.at.getTime()>seenT),bn=$("#lbbn"),bell=$("#lbbell"),zone=$("#lbann");if(!bell)return;
+ const mark=()=>{if(L[0]&&L[0].at)localStorage.setItem("__nq_ann",String(L[0].at.getTime()));if(bn)bn.style.display="none";if(zone)zone.innerHTML=""};
+ if(bn){bn.textContent=nw.length;bn.style.display=nw.length?"block":"none"}
+ if(zone&&nw.length){const a=nw[0];zone.innerHTML=`<div style="max-width:980px;margin:0 auto 12px;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:#f3ead6;color:#3a2a18;box-shadow:0 6px 16px rgba(0,0,0,.45)"><span style="font-size:22px">📣</span><div style="flex:1;white-space:pre-wrap"><b style="font-family:Cinzel,serif">Annonce</b>${a.at?` <small style="color:#8a7350">· ${fmt(a.at)}</small>`:""}<br>${esc(a.t)}${nw.length>1?`<br><small style="color:#8a7350">+ ${nw.length-1} autre(s) annonce(s) : touche 🔔</small>`:""}</div><button id="lbannok" style="min-height:40px;border-radius:20px;background:#3a2a18;color:#f3ead6;border:0;padding:0 14px">OK</button></div>`;$("#lbannok").onclick=mark}
+ bell.onclick=()=>{panel("📣 Annonces",L.length?L.map(x=>`<div style="border-top:1px solid var(--line,#2b3956);padding:8px 0;white-space:pre-wrap">${esc(x.t)}<br><small style="opacity:.7">${x.at?fmt(x.at):""}</small></div>`).join(""):"Aucune annonce pour l'instant.");mark()}}
 
 
 // ---- abonnement par code promo ----
@@ -405,6 +441,10 @@ async function adminPanel(){const w=panel("🛠️ Administration",`
  <div style="font-size:12px;opacity:.75;margin-top:4px">Le code autorise 1 appareil en plus pendant ce nombre de jours (3650 = pratiquement permanent).</div>
  <div id="dnew" style="margin-top:8px"></div><div id="dlist" style="margin-top:6px"></div>
  <div style="font-weight:700;margin:14px 0 6px">📋 Codes existants</div><div id="alist">Chargement…</div>
+ <div style="font-weight:700;margin:14px 0 6px">📣 Annonces aux étudiants</div>
+ <textarea id="ant" maxlength="600" rows="3" placeholder="Ex. : Nouvelle matière disponible : Endocrinologie (4e année)." style="${ist};width:100%;min-height:76px;padding:8px;resize:vertical"></textarea>
+ <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button id="anp" style="${bst};background:#17b6d2;color:#0c111c;font-weight:700">📣 Publier</button><span id="anm" style="font-size:13px;opacity:.85"></span></div>
+ <div id="anl" style="margin-top:6px;font-size:14px"></div>
  <div style="font-weight:700;margin:14px 0 6px">👥 Inscrits et abonnés</div><div id="asubs">Chargement…</div>
  <div style="font-weight:700;margin:14px 0 6px">🔑 Clé d'une nouvelle version</div>
  <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="av" placeholder="version (ex. 42)" style="${ist};width:130px"><input id="ak" placeholder="clé k" style="${ist};flex:1;min-width:200px"><button id="aks" style="${bst}">Installer</button></div><div id="akm" style="font-size:13px;margin-top:4px"></div>`);
@@ -414,14 +454,32 @@ async function adminPanel(){const w=panel("🛠️ Administration",`
   `<div style="max-height:260px;overflow:auto;margin-top:6px;font-size:14px">${rows.map(x=>`<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line,#2b3956);padding:5px 0"><code style="font-size:14px;flex:0 0 auto">${x.id}</code><span style="flex:1;opacity:.8">${x.days} j · ${x.used?"✅ utilisé par "+esc(x.usedEmail||"?")+(x.usedAt&&x.usedAt.toDate?" le "+fmt(x.usedAt.toDate()):""):"🟢 libre"}</span>${x.used?"":`<button data-del="${x.id}" style="${bst};padding:2px 8px" aria-label="Supprimer">🗑️</button>`}</div>`).join("")||"Aucun code."}</div>`;
   const cp=q("#acp");if(cp)cp.onclick=()=>{navigator.clipboard.writeText(free.map(x=>x.id).join("\n")).then(()=>cp.textContent="✅ Copié")};
   w.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(!b.dataset.s){b.dataset.s=1;b.textContent="Sûr ?";return}await db.doc("codes/"+b.dataset.del).delete();list()})}catch(e){q("#alist").textContent="Erreur : "+(e.code||e.message)}}
- async function subs(){try{const [r,pr,dv]=await Promise.all([db.collection("subs").get(),db.collection("profiles").get(),db.collection("devices").get()]);const DV={};dv.docs.forEach(d=>DV[d.id]=d.data());
+ async function delUser(id,email){const [up,dt]=await Promise.all([db.collection("users/"+id+"/p").get().catch(()=>({docs:[]})),db.collection("devices/"+id+"/temp").get().catch(()=>({docs:[]}))]);
+  const b=db.batch();up.docs.forEach(x=>b.delete(x.ref));dt.docs.forEach(x=>b.delete(x.ref));["users","subs","devices","profiles"].forEach(c=>b.delete(db.doc(c+"/"+id)));
+  b.set(db.doc("bans/"+id),{email:email||"",at:FV().serverTimestamp()});await b.commit()}
+ let SQ="",SO="seen";
+ async function subs(){try{const [r,pr,dv,bn]=await Promise.all([db.collection("subs").get(),db.collection("profiles").get(),db.collection("devices").get(),db.collection("bans").get().catch(()=>({docs:[],size:0}))]);const DV={};dv.docs.forEach(d=>DV[d.id]=d.data());
   const devRow=(id,d)=>{d=d||{};const perm=d.perm||[];const info=d.info||{};return `<span style="font-size:13px">📱 ${d.unlimited?"illimité":perm.length+"/"+MAXDEV}${perm.length?" ("+perm.map(p=>esc(info[p]||"?")).join(", ")+")":""}</span> <button data-unl="${id}" data-v="${d.unlimited?0:1}" style="${bst};padding:2px 8px;font-size:12px">${d.unlimited?"Limiter à "+MAXDEV:"♾️ Illimité"}</button> <button data-rst="${id}" style="${bst};padding:2px 8px;font-size:12px">🔄 Réinitialiser</button>`};
   const now=new Date();const S={};r.docs.forEach(d=>S[d.id]=d.data());const ids=new Set([...pr.docs.map(d=>d.id),...r.docs.map(d=>d.id)]);const P={};pr.docs.forEach(d=>P[d.id]=d.data());
-  const rows=[...ids].map(id=>{const p=P[id]||{},x=S[id];const st=x&&x.start&&x.start.toDate?x.start.toDate():null;const un=st?new Date(st.getTime()+x.days*86400000):null;const name=p.nom?(p.prenom+" "+p.nom):"(profil non rempli)";
-   return {t:un?un.getTime():0,h:`<div style="border-top:1px solid var(--line,#2b3956);padding:5px 0"><b>${esc(name)}</b>${p.age?" · "+esc(p.age)+" ans":""}${p.annee?" · "+esc(p.annee):""}<br><span style="opacity:.8">${esc(p.email||(x&&x.email)||id)}</span> — ${un?(un>now?"🟢 jusqu'au "+fmt(un):"🔴 expiré le "+fmt(un)):"⚪ sans abonnement"}<br>${devRow(id,DV[id])}</div>`}}).sort((a,b)=>b.t-a.t);
-  q("#asubs").innerHTML=`<div style="font-size:13px;opacity:.8;margin-bottom:4px">${pr.size} inscrit(s), ${r.docs.filter(d=>{const x=d.data();const st=x.start&&x.start.toDate?x.start.toDate():null;return st&&st.getTime()+x.days*86400000>now}).length} abonnement(s) actif(s)</div><div style="max-height:260px;overflow:auto;font-size:14px">${rows.map(r=>r.h).join("")||"Aucun inscrit."}</div>`;
-  w.querySelectorAll("[data-unl]").forEach(b=>b.onclick=async()=>{try{await db.doc("devices/"+b.dataset.unl).set({unlimited:b.dataset.v==="1"},{merge:true});subs()}catch(e){alert(e.code||e.message)}});
-  w.querySelectorAll("[data-rst]").forEach(b=>b.onclick=async()=>{if(!b.dataset.s){b.dataset.s=1;b.textContent="Sûr ?";return}try{const id=b.dataset.rst;const t=await db.collection("devices/"+id+"/temp").get();const bb=db.batch();t.docs.forEach(x=>bb.delete(x.ref));bb.set(db.doc("devices/"+id),{perm:[],info:{}},{merge:true});await bb.commit();subs()}catch(e){alert(e.code||e.message)}})}catch(e){q("#asubs").textContent="Erreur : "+(e.code||e.message)}}
+  const td=x=>x&&x.toDate?x.toDate():null;
+  const ago=d=>{if(!d)return "jamais (avant cette mise à jour)";const m=Math.round((now-d)/60000);if(m<2)return "à l'instant";if(m<60)return "il y a "+m+" min";const h=Math.round(m/60);if(h<24)return "il y a "+h+" h";const j=Math.round(h/24);return j<31?"il y a "+j+" jour"+(j>1?"s":""):"le "+fmt(d)};
+  const all=[...ids].map(id=>{const p=P[id]||{},x=S[id];const st=td(x&&x.start);const un=st?new Date(st.getTime()+x.days*86400000):null;const name=p.nom?(p.prenom+" "+p.nom):"(profil non rempli)";const ls=td(p.lastSeen),em=p.email||(x&&x.email)||"";
+   return {id,name,em,tel:p.tel||"",ls:ls?ls.getTime():0,un:un?un.getTime():0,txt:(name+" "+em+" "+(p.tel||"")).toLowerCase(),
+    h:`<div style="border-top:1px solid var(--line,#2b3956);padding:7px 0"><b>${esc(name)}</b>${p.age?" · "+esc(p.age)+" ans":""}${p.annee?" · "+esc(p.annee):""}<br><span style="opacity:.85">✉️ ${esc(em||id)}</span>${p.tel?` · 📞 <a href="https://wa.me/${esc(p.tel.replace(/\D/g,""))}" target="_blank" rel="noopener" style="color:inherit">${esc(p.tel)}</a>`:" · 📞 <i style='opacity:.7'>pas de numéro</i>"}<br>${un?(un>now?"🟢 abonné jusqu'au "+fmt(un):"🔴 expiré le "+fmt(un)):"⚪ sans abonnement"}<br><span style="font-size:13px">🕒 Dernière connexion : <b>${ago(ls)}</b>${p.lastDev?" ("+esc(p.lastDev)+")":""}</span><br>${devRow(id,DV[id])}${em===ADMIN_EMAIL?"":` <button data-kill="${id}" data-em="${esc(em)}" style="${bst};padding:2px 8px;font-size:12px;border-color:#e74c3c;color:#ff8a7a">🗑️ Supprimer le compte</button>`}</div>`}});
+  const draw=()=>{const L=all.filter(x=>!SQ||x.txt.includes(SQ)).sort((a,b)=>SO==="seen"?b.ls-a.ls:SO==="sub"?b.un-a.un:a.name.localeCompare(b.name,"fr"));
+   q("#ulist").innerHTML=L.map(x=>x.h).join("")||"Aucun inscrit trouvé.";
+   w.querySelectorAll("[data-unl]").forEach(b=>b.onclick=async()=>{try{await db.doc("devices/"+b.dataset.unl).set({unlimited:b.dataset.v==="1"},{merge:true});subs()}catch(e){alert(e.code||e.message)}});
+   w.querySelectorAll("[data-rst]").forEach(b=>b.onclick=async()=>{if(!b.dataset.s){b.dataset.s=1;b.textContent="Sûr ?";return}try{const id=b.dataset.rst;const t=await db.collection("devices/"+id+"/temp").get();const bb=db.batch();t.docs.forEach(x=>bb.delete(x.ref));bb.set(db.doc("devices/"+id),{perm:[],info:{}},{merge:true});await bb.commit();subs()}catch(e){alert(e.code||e.message)}});
+   w.querySelectorAll("[data-kill]").forEach(b=>b.onclick=async()=>{if(!b.dataset.s){b.dataset.s=1;b.textContent="⚠️ Confirmer : tout effacer et bloquer ?";return}b.disabled=true;b.textContent="Suppression…";try{await delUser(b.dataset.kill,b.dataset.em);subs()}catch(e){b.disabled=false;b.textContent="❌ "+(e.code||e.message)}})};
+  const active=r.docs.filter(d=>{const x=d.data();const st=td(x.start);return st&&st.getTime()+x.days*86400000>now}).length;
+  q("#asubs").innerHTML=`<div style="font-size:13px;opacity:.8;margin-bottom:6px">${pr.size} inscrit(s), ${active} abonnement(s) actif(s)</div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><input id="usq" placeholder="Rechercher : nom, e-mail, téléphone" value="${esc(SQ)}" style="${ist};flex:1;min-width:180px"><select id="uso" style="${ist}"><option value="seen"${SO==="seen"?" selected":""}>Tri : dernière connexion</option><option value="sub"${SO==="sub"?" selected":""}>Tri : fin d'abonnement</option><option value="nom"${SO==="nom"?" selected":""}>Tri : nom</option></select></div>
+   <div id="ulist" style="max-height:420px;overflow:auto;font-size:14px"></div>
+   <details style="margin-top:8px;font-size:14px"><summary>🚫 Comptes supprimés (${bn.docs.length})</summary>${bn.docs.map(d=>{const x=d.data();return `<div style="border-top:1px solid var(--line,#2b3956);padding:5px 0">${esc(x.email||d.id)}${x.at&&x.at.toDate?" · le "+fmt(x.at.toDate()):""} <button data-unban="${d.id}" style="${bst};padding:2px 8px;font-size:12px">Débloquer</button></div>`}).join("")||"<div style='opacity:.7'>Aucun.</div>"}
+   <p style="font-size:13px;opacity:.8">Pour retirer définitivement l'adresse e-mail (pour qu'elle puisse recréer un compte), supprime-la aussi dans la console Firebase : Authentication → Utilisateurs.</p></details>`;
+  q("#usq").oninput=e=>{SQ=e.target.value.trim().toLowerCase();draw()};q("#uso").onchange=e=>{SO=e.target.value;draw()};
+  w.querySelectorAll("[data-unban]").forEach(b=>b.onclick=async()=>{try{await db.doc("bans/"+b.dataset.unban).delete();subs()}catch(e){alert(e.code||e.message)}});
+  draw()}catch(e){q("#asubs").textContent="Erreur : "+(e.code||e.message)}}
  q("#ago").onclick=async()=>{const n=Math.max(1,Math.min(50,+q("#an").value||1)),d=Math.max(1,Math.min(3650,+q("#ad").value||30));const b=db.batch(),ids=[];
   for(let i=0;i<n;i++){const id=newCode();ids.push(id);b.set(db.doc("codes/"+id),{days:d,used:false,created:FV().serverTimestamp()})}
   try{await b.commit();q("#anew").innerHTML=`<div style="background:var(--card2,#1f2a42);border-radius:10px;padding:8px 10px"><div style="font-size:13px;opacity:.8">${n} code(s) de ${d} jours créés :</div><pre style="margin:6px 0;font-size:15px;white-space:pre-wrap">${ids.join("\n")}</pre><button id="acp2" style="${bst}">📋 Copier</button></div>`;q("#acp2").onclick=()=>navigator.clipboard.writeText(ids.join("\n")).then(()=>q("#acp2").textContent="✅ Copié");list()}
@@ -433,7 +491,12 @@ async function adminPanel(){const w=panel("🛠️ Administration",`
   try{await b.commit();q("#dnew").innerHTML=`<div style="background:var(--card2,#1f2a42);border-radius:10px;padding:8px 10px"><div style="font-size:13px;opacity:.8">${n} code(s) appareil de ${d} jours :</div><pre style="margin:6px 0;font-size:15px;white-space:pre-wrap">${ids.join("\n")}</pre><button id="dcp" style="${bst}">📋 Copier</button></div>`;q("#dcp").onclick=()=>navigator.clipboard.writeText(ids.join("\n")).then(()=>q("#dcp").textContent="✅ Copié");dlist()}
   catch(e){q("#dnew").textContent="Erreur : "+(e.code||e.message)}};
  q("#aks").onclick=async()=>{const v=q("#av").value.trim(),k=q("#ak").value.trim();if(!v||k.length<40){q("#akm").textContent="Version et clé obligatoires.";return}try{await db.doc("config/app").set({v,k});q("#akm").textContent="✅ Clé de la version "+v+" installée."}catch(e){q("#akm").textContent="Erreur : "+(e.code||e.message)}};
- list();subs();dlist()}
+ async function anns(){try{const r=await db.collection("annonces").orderBy("at","desc").limit(30).get();
+  q("#anl").innerHTML=r.docs.map(d=>{const x=d.data();return `<div style="border-top:1px solid var(--line,#2b3956);padding:5px 0;display:flex;gap:8px;align-items:flex-start"><span style="flex:1;white-space:pre-wrap">${esc(x.t)}<br><small style="opacity:.7">${x.at&&x.at.toDate?fmt(x.at.toDate()):""}</small></span><button data-adel="${d.id}" style="${bst};padding:2px 8px" aria-label="Supprimer l'annonce">🗑️</button></div>`}).join("")||"<span style='opacity:.7'>Aucune annonce.</span>";
+  w.querySelectorAll("[data-adel]").forEach(b=>b.onclick=async()=>{if(!b.dataset.s){b.dataset.s=1;b.textContent="Sûr ?";return}try{await db.doc("annonces/"+b.dataset.adel).delete();anns()}catch(e){alert(e.code||e.message)}})}catch(e){q("#anl").textContent="Erreur : "+(e.code||e.message)}}
+ q("#anp").onclick=async()=>{const t=q("#ant").value.trim();if(!t){q("#anm").textContent="Écris d'abord le message.";return}q("#anp").disabled=true;q("#anm").textContent="Publication…";
+  try{await db.collection("annonces").add({t:t.slice(0,600),at:FV().serverTimestamp()});q("#ant").value="";q("#anm").textContent="✅ Publiée : les étudiants la verront en ouvrant le site.";anns()}catch(e){q("#anm").textContent="❌ "+(e.code||e.message)}q("#anp").disabled=false};
+ list();subs();dlist();anns()}
 async function addCodeUI(){const w=panel("🎟️ Ajouter un code d'accès",`<p style="margin-top:0;font-size:14px">${esc(CONTACT)}</p><input id="pc2" autocomplete="off" placeholder="NQ-XXXX-XXXX" style="${ist};width:100%;text-transform:uppercase"><button id="pg2" style="${bst};width:100%;margin-top:8px;background:#17b6d2;color:#0c111c;font-weight:700">Activer</button><div id="pm2" style="margin-top:6px;font-size:14px"></div>`);
  w.querySelector("#pg2").onclick=async()=>{const m=w.querySelector("#pm2");m.textContent="Vérification…";try{const d=await redeem(w.querySelector("#pc2").value);const s=await mySub();m.textContent="✅ +"+d+" jours. Accès jusqu'au "+fmt(s&&s.until)}catch(e){m.textContent="❌ "+e.message}}}
 // ---- menu compte dans l'appli ----
@@ -485,8 +548,12 @@ function backNav(){const g=s=>{try{return (0,eval)(s)}catch(e){return undefined}
 // ---- démarrage ----
 let started=false;
 auth.onAuthStateChanged(async u=>{if(!u){if(!started)loginUI();return}if(started)return;started=true;U=u;
+ try{const bn=await db.doc("bans/"+u.uid).get();if(bn.exists){await bannedUI();return}}catch(e){}
  try{if(!(await getProfile(u))){if(PENDING){try{await saveProfile(u,PENDING)}catch(e){}PENDING=null}if(!(await getProfile(u)))await profileUI(u)}
  }catch(e){}
+ try{if(needVerify(u))await verifyUI(u)}catch(e){}
+ try{const pf=await getProfile(u);if(pf&&!pf.err&&!pf.tel&&!isAdmin())await phoneUI(u)}catch(e){}
+ seen(u);
  let devOk=true;try{devOk=await devCheck(u)}catch(e){}if(!devOk)await devBlockUI(u);
  try{const man=await getKey();const sb=await pickerUI(man);const html=await loadSubject(sb);window.__NQ_SUBJECT=sb.id;window.__NQ_ACCOUNT={email:u.email,push,signOut:()=>auth.signOut()};
   document.open();document.write(html);document.close();
