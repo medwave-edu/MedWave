@@ -533,7 +533,7 @@ function accountMenu(){const b=document.createElement("button");b.id="nqacc";b.s
 // ---- bouton Retour du navigateur / du téléphone ----
 // cours -> accueil du cours -> bibliothèque -> années/semestres
 function backNav(){const g=s=>{try{return (0,eval)(s)}catch(e){return undefined}};
- const BK='#app .tb > button:first-child, #app .hd > #quit, #quit, #toLib, #toHome, #backBtn, [data-a="back"]';
+ const BK='#app .tb > button:first-child, #app .hd > #quit, #quit, #app .bkhd [data-bkgo], #toLib, #toHome, #backBtn, [data-a="back"]';
  const vis=e=>e&&e.offsetParent!==null;
  const atRoot=()=>{const v=g('typeof S==="object"&&S&&typeof S.view==="string"?S.view:undefined');if(v!==undefined)return v==="lib";
   const a=g('typeof SCREEN==="string"?SCREEN:typeof CUR==="string"?CUR:undefined');if(a!==undefined)return a==="library";
